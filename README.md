@@ -1,5 +1,7 @@
 # pqcfit
 
+[![CI](https://github.com/manu-j3400/pqcfit/actions/workflows/ci.yml/badge.svg)](https://github.com/manu-j3400/pqcfit/actions/workflows/ci.yml)
+
 **Will post-quantum cryptography fit on your microcontroller?**
 
 pqcfit scans an embedded firmware project (ESP-IDF, PlatformIO, Zephyr, MCUboot, Arduino, plain C), finds every place it uses cryptography, and tells you:
