@@ -54,9 +54,9 @@ def test_plan_prefers_level3_and_fits_on_esp32c3():
     assert [fam for fam, _ in plan.weak] == ["SHA-1"]
 
 
-def test_tiny_chip_verify_only_is_uncertain():
+def test_tiny_chip_verify_is_blocked():
     plan = build_plan(scan(FIX), chip_key="stm32f0")
-    assert plan.verdict.startswith("UNCERTAIN")
+    assert plan.verdict == "BLOCKED"
     verify = next(i for i in plan.items if i.need.key == "verify")
     assert verify.recommended is None
     assert any("secure element" in t for t in verify.advice)
@@ -107,7 +107,7 @@ def test_cli_outputs_and_exit_codes(tmp_path, capsys):
     assert json.loads(cbom.read_text())["specVersion"] == "1.6"
     assert "# Post-quantum readiness report" in md.read_text()
     assert main([str(SIGNER), "--chip", "stm32f0"]) == 1
-    assert main([str(FIX), "--chip", "stm32f0"]) == 0  # uncertain is not a failure
+    assert main([str(FIX), "--chip", "stm32f0"]) == 1
     assert main([str(FIX), "--fail-on", "broken"]) == 1
     assert main([str(SIGNER), "--chip", "stm32f0", "--fail-on", "never"]) == 0
 
@@ -118,10 +118,17 @@ def test_empty_project(tmp_path):
     assert plan.verdict == "NOTHING TO MIGRATE"
 
 
-def test_verify_only_shortfall_is_uncertain_not_blocked(tmp_path):
+def test_measured_verify_ram_makes_blackpill_feasible(tmp_path):
+    # STM32F401 (96 KB SRAM, 48 KB budget): ML-DSA-44 verify needs ~43.5 KB measured.
     (tmp_path / "ota.c").write_text("int f(){ return mbedtls_ecdsa_read_signature(a,b,c,d,e); }\n")
     plan = build_plan(scan(tmp_path), chip_key="stm32f401")
-    assert plan.verdict.startswith("UNCERTAIN")
     item = plan.items[0]
-    assert item.recommended is None and all(o.ram_upper_bound for o in item.options)
-    assert any("verification needs much less" in t for t in item.advice)
+    assert item.recommended.algo == "ML-DSA-44" and item.recommended.verdict == "TIGHT"
+    assert not any(o.ram_upper_bound for o in item.options)
+    assert plan.verdict == "FEASIBLE, TIGHT"
+
+
+def test_verify_uses_less_ram_than_sign():
+    for name in ("ML-DSA-44", "ML-DSA-65", "ML-DSA-87"):
+        a = ALGOS[name]
+        assert a.verify_ram_kb < a.ram_kb

@@ -73,7 +73,7 @@ def text_report(result: ScanResult, plan: Plan, max_locations: int = 5) -> str:
 
     lines += [
         "Estimates scale published Cortex-M0+ measurements (arXiv:2603.19340) by clock and a per-core",
-        f"factor ({c.cycle_factor}, {c.factor_note}). ML-DSA RAM is the signing peak, an upper bound for verify.",
+        f"factor ({c.cycle_factor}, {c.factor_note}). ML-DSA verify RAM is a separate measured verify-only peak.",
         "Confirm on hardware before shipping.",
     ]
     return "\n".join(lines) + "\n"

@@ -13,6 +13,11 @@ Sources
             developer.espressif.com. ML-DSA-65 verify = 3,533,980 cycles on
             ESP32-C5; hybrid Secure Boot V2 adds ~78 ms at 80 MHz.
   [FIPS]    FIPS 203 / FIPS 204 parameter sets (key, ciphertext, signature sizes).
+  [STACK]   pqcfit's own measurement (Dec 2026): PQClean "clean" ML-DSA, gcc -O3,
+            peak stack per operation by stack painting. Cross-check: measured
+            sign peaks (56.1 / 82.1 / 124.1 KB) are within ~5% of [RP2040]'s
+            totals. Verify-only RAM = measured verify stack + public key +
+            signature buffers.
 """
 
 from __future__ import annotations
@@ -22,8 +27,8 @@ from dataclasses import dataclass
 # --------------------------------------------------------------------------- #
 # Algorithm costs, baseline = Cortex-M0+ cycles (kilocycles) and memory (KB).
 # kcycles = measured ms on RP2040 x 125 MHz.  [RP2040]
-# RAM for ML-DSA is the peak over all operations (reached while signing), so
-# it is an upper bound for verify-only use. [RP2040 Table IX]
+# ram_kb is the peak over all operations (reached while signing) [RP2040 Table IX];
+# verify_ram_kb is the measured verify-only peak [STACK].
 # --------------------------------------------------------------------------- #
 
 
@@ -36,6 +41,7 @@ class PQAlgo:
     ram_kb: float  # peak stack + key buffers
     code_kb: float
     sizes: dict  # bytes: public key, ciphertext / signature
+    verify_ram_kb: float | None = None  # signatures only: verify-only peak [STACK]
 
 
 ALGOS: dict[str, PQAlgo] = {
@@ -50,13 +56,13 @@ ALGOS: dict[str, PQAlgo] = {
                           26.2, 6.7, {"public_key": 1568, "ciphertext": 1568}),
     "ML-DSA-44": PQAlgo("ML-DSA-44", "sig", 2,
                         {"keygen": 4975, "sign": 19862.5, "verify": 5500},
-                        56.8, 8.9, {"public_key": 1312, "signature": 2420}),
+                        56.8, 8.9, {"public_key": 1312, "signature": 2420}, 43.5),
     "ML-DSA-65": PQAlgo("ML-DSA-65", "sig", 3,
                         {"keygen": 8550, "sign": 32075, "verify": 9025},
-                        86.7, 8.4, {"public_key": 1952, "signature": 3309}),
+                        86.7, 8.4, {"public_key": 1952, "signature": 3309}, 65.8),
     "ML-DSA-87": PQAlgo("ML-DSA-87", "sig", 5,
                         {"keygen": 14287.5, "sign": 44400, "verify": 15025},
-                        131.5, 8.7, {"public_key": 2592, "signature": 4627}),
+                        131.5, 8.7, {"public_key": 2592, "signature": 4627}, 102.0),
 }
 
 # Preferred order when picking the strongest variant that fits.

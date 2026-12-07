@@ -101,14 +101,14 @@ def _options(need_key: str, chip: Chip, budget_kb: float, cnsa: bool) -> list[Op
     opts = []
     for name in ladder:
         a = ALGOS[name]
-        ram = a.ram_kb
+        upper = a.kind == "sig" and op == "verify" and a.verify_ram_kb is None
+        ram = a.verify_ram_kb if (op == "verify" and a.verify_ram_kb) else a.ram_kb
         if ram > budget_kb:
             verdict = "NO FIT"
         elif ram > TIGHT_FRACTION * budget_kb:
             verdict = "TIGHT"
         else:
             verdict = "FITS"
-        upper = a.kind == "sig" and op == "verify"
         opts.append(Option(name, op, estimate_ms(a, op, chip), ram, a.code_kb, verdict, a.sizes, upper))
     return opts
 
@@ -137,9 +137,6 @@ def _advice(need_key: str, chip: Chip, rec: Option | None, cnsa: bool) -> list[s
     if need_key == "sign":
         tips.append("ML-DSA signing time varies a lot (rejection sampling); budget for the 99th percentile, "
                     "not the mean.")
-    if rec is None and need_key in ("verify", "boot"):
-        tips.append("RAM shown is ML-DSA's signing peak; verification needs much less, so this may still fit. "
-                    "Measure verify-only RAM on the target (e.g. pqm4 / esp-pqc signature_basic) before deciding.")
     if rec is None:
         tips.append("No ML-DSA/ML-KEM variant fits this RAM budget. Options: move the operation to a "
                     "secure element or gateway, free RAM (smaller buffers, static pools), or a bigger chip.")
