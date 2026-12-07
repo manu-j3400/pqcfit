@@ -64,7 +64,7 @@ Costs come from published measurements of the PQClean reference implementations:
 
 - **RP2040 (Cortex-M0+)**: per-operation cycles and peak memory for every ML-KEM and ML-DSA parameter set (Chhetri, arXiv:2603.19340).
 - **Cortex-M4/M33**: 2.0x fewer cycles than M0+ (same paper, Table X, vs pqm4).
-- **Espressif RISC-V**: calibrated on Espressif's ESP32-C5 measurement (ML-DSA-65 verify = 3.53 Mcycles). pqcfit's estimate for that case is 44.1 ms at 80 MHz; Espressif measured ~44 ms. Xtensa cores (ESP32, -S3) are assumed to match.
+- **Espressif RISC-V**: calibrated on Espressif's ESP32-C5 measurement (ML-DSA-65 verify = 3.53 Mcycles). pqcfit's estimate for that case is 44.0 ms at 80 MHz; Espressif measured ~44 ms. Xtensa cores (ESP32, -S3) are assumed to match.
 
 Time is `cycles x core factor / clock`. A replacement **FITS** if its RAM is under 70% of the crypto budget, is **TIGHT** up to 100%, and is **NO FIT** above. ML-DSA's published memory figure is the signing peak; for verify-only uses pqcfit marks it as an upper bound and reports **UNCERTAIN** rather than **BLOCKED**.
 
