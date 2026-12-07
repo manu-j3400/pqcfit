@@ -1,0 +1,91 @@
+# pqcfit
+
+**Will post-quantum cryptography fit on your microcontroller?**
+
+pqcfit scans an embedded firmware project (ESP-IDF, PlatformIO, Zephyr, MCUboot, Arduino, plain C), finds every place it uses cryptography, and tells you:
+
+1. which of it a quantum computer breaks (RSA, ECDSA, ECDH, Ed25519, DH),
+2. what each use should become (ML-KEM for key exchange, ML-DSA or LMS for signatures),
+3. **whether that replacement fits your chip's RAM and timing**, with estimates from published measurements,
+4. a CycloneDX 1.6 **Cryptography Bill of Materials (CBOM)** you can hand to customers or auditors.
+
+No dependencies. One command.
+
+```bash
+pip install pqcfit
+pqcfit path/to/firmware --cbom cbom.json --md report.md
+```
+
+## Why
+
+- NIST's final IR 8547 (Oct 2026) deprecates quantum-vulnerable public-key crypto after 2030 and disallows it after 2035. Federal contractors inherit the 2030 deadline through EO 14412.
+- The EU Cyber Resilience Act requires vulnerability reporting since Sept 2026 and machine-readable SBOMs from Dec 2027.
+- Devices you ship today will still be running in 2035.
+
+Enterprise tools inventory cryptography in servers and, for big OEMs, in firmware binaries. None of them answers the question a small device team actually has: *can this chip even run the replacement, and what do I change?* ML-DSA-87 signing needs ~131 KB of RAM. On many microcontrollers that is the whole budget.
+
+## Example
+
+```
+$ pqcfit tests/fixtures/esp_app
+Target: ESP32-C3 (RISC-V, 160 MHz, 400 KB SRAM)   [detected from sdkconfig: CONFIG_IDF_TARGET]
+RAM budget for crypto: 200 KB (assumed 50% of SRAM free for crypto (override with --free-ram-kb))
+
+VERDICT: FEASIBLE
+
+== Key exchange (TLS / ECDH / DH)  [replaces TLS, ECDH]
+Option       Op         Est. time  RAM      Code    Fit
+ML-KEM-1024  handshake  26.1 ms    26.2 KB  6.7 KB  FITS
+ML-KEM-768   handshake  17.3 ms    18.9 KB  5.2 KB  FITS <- recommended
+ML-KEM-512   handshake  10.9 ms    12.6 KB  5.1 KB  FITS
+  - Use hybrid X25519MLKEM768 in TLS 1.3 so classical security is kept during the transition.
+  - The TLS key share grows from 32 to ~1216 bytes; raise the TLS I/O buffer sizes.
+  - Espressif's esp-pqc component (ESP-IDF v6.0+) provides hybrid TLS 1.3 via an mbedTLS override.
+```
+
+## Real-world results
+
+| Project | Chip | Finds | Verdict |
+|---|---|---|---|
+| ESP-IDF `examples/protocols/https_request` | ESP32 | esp-tls client | FEASIBLE: ML-KEM-768 ~11.5 ms |
+| ESP-IDF `components/bootloader_support` | ESP32 | ROM ECDSA + secure boot signature check | FEASIBLE: ML-DSA-65 verify ~14.7 ms |
+| MCUboot `boot/bootutil` | nRF52840 | ECDSA/RSA/Ed25519 image verify, **ECDH for encrypted images** | FEASIBLE at level 3; **ML-DSA-87 (CNSA 2.0) does not fit** |
+| MCUboot `boot/bootutil` | STM32F401 (96 KB) | same | UNCERTAIN: needs verify-only RAM measured |
+
+## What it detects
+
+mbedTLS (classic and PSA Crypto API), wolfSSL/wolfCrypt, OpenSSL/BoringSSL, BearSSL, micro-ecc, TinyCrypt, Monocypher, libsodium, ESP-IDF (esp-tls, HTTPS OTA, HTTPS server, secure boot, DS peripheral, ROM verify), MCUboot and Zephyr Kconfig, ESP-IDF `sdkconfig`, and existing post-quantum code (liboqs / esp-pqc, wolfSSL ML-KEM/ML-DSA/LMS). Comments are ignored.
+
+Chip profiles: ESP32, -S2, -S3, -C3, -C5, -C6, -H2, RP2040, RP2350, STM32F0/F401/F411/L476, nRF52840, nRF5340. The chip is detected from `sdkconfig` or `platformio.ini`, or set with `--chip`. Override clock and RAM with `--mhz`, `--sram-kb`, `--free-ram-kb`.
+
+## How the estimates work
+
+Costs come from published measurements of the PQClean reference implementations:
+
+- **RP2040 (Cortex-M0+)**: per-operation cycles and peak memory for every ML-KEM and ML-DSA parameter set (Chhetri, arXiv:2603.19340).
+- **Cortex-M4/M33**: 2.0x fewer cycles than M0+ (same paper, Table X, vs pqm4).
+- **Espressif RISC-V**: calibrated on Espressif's ESP32-C5 measurement (ML-DSA-65 verify = 3.53 Mcycles). pqcfit's estimate for that case is 44.1 ms at 80 MHz; Espressif measured ~44 ms. Xtensa cores (ESP32, -S3) are assumed to match.
+
+Time is `cycles x core factor / clock`. A replacement **FITS** if its RAM is under 70% of the crypto budget, is **TIGHT** up to 100%, and is **NO FIT** above. ML-DSA's published memory figure is the signing peak; for verify-only uses pqcfit marks it as an upper bound and reports **UNCERTAIN** rather than **BLOCKED**.
+
+These are first-order estimates for planning. Measure on your hardware before shipping.
+
+## CI
+
+```yaml
+- run: pip install pqcfit
+- run: pqcfit . --cbom cbom.json --fail-on blocked
+```
+
+`--fail-on blocked` (default) exits 1 when a needed replacement cannot fit. `--fail-on broken` exits 1 whenever quantum-vulnerable crypto exists. `--cnsa` restricts choices to the CNSA 2.0 level-5 sets (ML-KEM-1024, ML-DSA-87).
+
+## Roadmap
+
+- Measured verify-only RAM for ML-DSA (removes most UNCERTAIN verdicts)
+- LMS/XMSS cost data for firmware signing
+- Binary (compiled firmware) scanning
+- SBOM components alongside the CBOM for CRA submissions
+
+## License
+
+MIT

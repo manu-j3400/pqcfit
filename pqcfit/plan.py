@@ -1,0 +1,204 @@
+"""Turn findings into a migration plan and check it against the chip's budget."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from pqcfit.data import ALGOS, CHIPS, KEM_LADDER, SIG_LADDER, Chip, estimate_ms
+
+# Recommendation order: NIST level 3 is the common default (what TLS stacks and
+# esp-pqc ship), fall back to level 1/2 if it does not fit. Level 5 is shown
+# for reference and required only in CNSA 2.0 mode.
+KEM_PREFERENCE = ["ML-KEM-768", "ML-KEM-512"]
+SIG_PREFERENCE = ["ML-DSA-65", "ML-DSA-44"]
+from pqcfit.rules import FAMILIES
+from pqcfit.scan import Finding, ScanResult
+
+TIGHT_FRACTION = 0.7  # using more than 70% of the RAM budget counts as tight
+
+
+@dataclass
+class Need:
+    """One post-quantum capability the firmware needs, e.g. 'verify signatures'."""
+
+    key: str  # "kex" | "verify" | "sign" | "boot"
+    title: str
+    replaces: list[str]
+    findings: list[Finding] = field(default_factory=list)
+
+
+@dataclass
+class Option:
+    algo: str
+    op: str
+    ms: float
+    ram_kb: float
+    code_kb: float
+    verdict: str  # "FITS" | "TIGHT" | "NO FIT"
+    sizes: dict
+    ram_upper_bound: bool = False  # RAM figure is the signing peak, used for a verify op
+
+
+@dataclass
+class PlanItem:
+    need: Need
+    options: list[Option]
+    recommended: Option | None
+    advice: list[str]
+
+
+@dataclass
+class Plan:
+    chip: Chip
+    ram_budget_kb: float
+    budget_source: str
+    items: list[PlanItem]
+    weak: list[tuple[str, list[Finding]]]
+    already_pq: list[tuple[str, list[Finding]]]
+    cnsa: bool
+
+    @property
+    def verdict(self) -> str:
+        if not self.items:
+            return "NOTHING TO MIGRATE"
+        verdicts = [i.recommended.verdict if i.recommended else "NO FIT" for i in self.items]
+        if "NO FIT" in verdicts:
+            # Blocked only by verify ops whose RAM figure is an upper bound -> not proven.
+            hard = [i for i in self.items if i.recommended is None
+                    and not all(o.ram_upper_bound for o in i.options)]
+            return "BLOCKED" if hard else "UNCERTAIN (measure verify RAM)"
+        if "TIGHT" in verdicts:
+            return "FEASIBLE, TIGHT"
+        return "FEASIBLE"
+
+
+def _role_of(f: Finding) -> str:
+    if f.role in ("sign", "verify", "kex", "boot"):
+        return f.role
+    if f.role == "tls":
+        return "kex"
+    fam = FAMILIES[f.family]
+    # Unknown role: devices verify far more often than they sign.
+    return "verify" if fam.primitive == "signature" else "kex"
+
+
+NEED_TITLES = {
+    "kex": "Key exchange (TLS / ECDH / DH)",
+    "verify": "Signature verification (OTA, certificates, peers)",
+    "sign": "Signing on the device (attestation, client auth)",
+    "boot": "Secure boot / firmware signature check",
+}
+
+
+def _options(need_key: str, chip: Chip, budget_kb: float, cnsa: bool) -> list[Option]:
+    if need_key == "kex":
+        ladder, op = KEM_LADDER, "handshake"
+    else:
+        ladder = SIG_LADDER
+        op = "sign" if need_key == "sign" else "verify"
+    if cnsa:
+        ladder = ladder[:1]  # CNSA 2.0 requires the level-5 parameter sets
+    opts = []
+    for name in ladder:
+        a = ALGOS[name]
+        ram = a.ram_kb
+        if ram > budget_kb:
+            verdict = "NO FIT"
+        elif ram > TIGHT_FRACTION * budget_kb:
+            verdict = "TIGHT"
+        else:
+            verdict = "FITS"
+        upper = a.kind == "sig" and op == "verify"
+        opts.append(Option(name, op, estimate_ms(a, op, chip), ram, a.code_kb, verdict, a.sizes, upper))
+    return opts
+
+
+def _advice(need_key: str, chip: Chip, rec: Option | None, cnsa: bool) -> list[str]:
+    tips: list[str] = []
+    is_esp = chip.name.startswith("ESP32")
+    if need_key == "kex":
+        tips.append("Use hybrid X25519MLKEM768 in TLS 1.3 so classical security is kept during the transition.")
+        if rec:
+            share = rec.sizes["public_key"] + 32
+            tips.append(f"The TLS key share grows from 32 to ~{share} bytes; raise the TLS I/O buffer sizes.")
+        if is_esp:
+            tips.append("Espressif's esp-pqc component (ESP-IDF v6.0+) provides hybrid TLS 1.3 via an mbedTLS override.")
+    if need_key in ("verify", "boot") and rec:
+        tips.append(
+            f"Certificates and signatures grow: {rec.algo} public key {rec.sizes['public_key']} B, "
+            f"signature {rec.sizes['signature']} B (vs ~64 B for ECDSA-P256)."
+        )
+    if need_key == "boot":
+        tips.append("CNSA 2.0 names LMS/XMSS (NIST SP 800-208) for firmware signing; hash-based verify is cheap "
+                    "but signing keys are stateful and must be managed on the build server.")
+        if is_esp:
+            tips.append("esp-pqc's pqc_boot_verify example adds ML-DSA-65 to Secure Boot V2 "
+                        "(Espressif measured ~78 ms extra boot time at 80 MHz on ESP32-C5).")
+    if need_key == "sign":
+        tips.append("ML-DSA signing time varies a lot (rejection sampling); budget for the 99th percentile, "
+                    "not the mean.")
+    if rec is None and need_key in ("verify", "boot"):
+        tips.append("RAM shown is ML-DSA's signing peak; verification needs much less, so this may still fit. "
+                    "Measure verify-only RAM on the target (e.g. pqm4 / esp-pqc signature_basic) before deciding.")
+    if rec is None:
+        tips.append("No ML-DSA/ML-KEM variant fits this RAM budget. Options: move the operation to a "
+                    "secure element or gateway, free RAM (smaller buffers, static pools), or a bigger chip.")
+    if cnsa:
+        tips.append("CNSA 2.0 mode: only ML-KEM-1024 / ML-DSA-87 are considered.")
+    return tips
+
+
+def build_plan(
+    result: ScanResult,
+    chip_key: str | None = None,
+    sram_kb: float | None = None,
+    mhz: float | None = None,
+    free_ram_kb: float | None = None,
+    cnsa: bool = False,
+) -> Plan:
+    key = (chip_key or result.detected_chip or "esp32").lower()
+    if key not in CHIPS:
+        raise ValueError(f"unknown chip '{key}'. Known: {', '.join(sorted(CHIPS))}")
+    base = CHIPS[key]
+    chip = Chip(base.name, base.core, mhz or base.mhz, sram_kb or base.sram_kb,
+                base.cycle_factor, base.factor_note)
+
+    if free_ram_kb is not None:
+        budget, source = free_ram_kb, "--free-ram-kb"
+    else:
+        budget, source = chip.sram_kb * 0.5, "assumed 50% of SRAM free for crypto (override with --free-ram-kb)"
+
+    needs: dict[str, Need] = {}
+    weak: dict[str, list[Finding]] = {}
+    already: dict[str, list[Finding]] = {}
+    for f in result.findings:
+        status = FAMILIES[f.family].quantum
+        if f.family in ("ML-KEM", "ML-DSA", "LMS"):
+            already.setdefault(f.family, []).append(f)
+            continue
+        if status == "weakened":
+            weak.setdefault(f.family, []).append(f)
+            continue
+        if status != "broken":
+            continue
+        role = _role_of(f)
+        n = needs.setdefault(role, Need(role, NEED_TITLES[role], []))
+        if f.family not in n.replaces:
+            n.replaces.append(f.family)
+        n.findings.append(f)
+
+    items: list[PlanItem] = []
+    for role in ("boot", "kex", "verify", "sign"):
+        if role not in needs:
+            continue
+        opts = _options(role, chip, budget, cnsa)
+        if cnsa:
+            pref = [o.algo for o in opts]
+        else:
+            pref = KEM_PREFERENCE if role == "kex" else SIG_PREFERENCE
+        ranked = [o for name in pref for o in opts if o.algo == name]
+        rec = next((o for o in ranked if o.verdict == "FITS"), None) or \
+            next((o for o in ranked if o.verdict == "TIGHT"), None)
+        items.append(PlanItem(needs[role], opts, rec, _advice(role, chip, rec, cnsa)))
+
+    return Plan(chip, budget, source, items, sorted(weak.items()), sorted(already.items()), cnsa)
