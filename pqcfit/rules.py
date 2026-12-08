@@ -152,6 +152,13 @@ SOURCE_RULES: list[Rule] = [
     _r("EdDSA", "Monocypher", r"\bcrypto_(?:eddsa|ed25519)_\w+\s*\("),
     _r("ECDH", "Monocypher/libsodium", r"\bcrypto_(?:x25519|scalarmult)\w*\s*\(", "kex"),
     _r("EdDSA", "libsodium", r"\bcrypto_sign(?:_detached|_verify_detached|_keypair)?\s*\("),
+    # rweather Arduino Crypto (arduinolibs; used by Meshtastic and many PlatformIO projects)
+    _r("ECDH", "Arduino Crypto", r"\bCurve25519::(?:dh1|dh2|eval)\s*\(", "kex"),
+    _r("EdDSA", "Arduino Crypto", r"\b(?:Ed25519|XEdDSA)::sign\s*\(", "sign"),
+    _r("EdDSA", "Arduino Crypto", r"\b(?:Ed25519|XEdDSA)::verify\s*\(", "verify"),
+    _r("ECDSA", "Arduino Crypto", r"\bP521::(?:sign|verify|dh1|dh2)\s*\("),
+    _r("AES-128", "Arduino Crypto", r"<\s*AES128\s*>|\bAES128\s+\w+\s*;"),
+    _r("AES", "Arduino Crypto", r"<\s*AES256\s*>|\bAES256\s+\w+\s*;"),
     _r("ECDSA", "BearSSL", r"\bbr_ecdsa_\w+\s*\("),
     _r("RSA", "BearSSL", r"\bbr_rsa_\w+\s*\("),
     _r("TLS", "BearSSL", r"\bbr_ssl_client_init_full\s*\(", "tls"),

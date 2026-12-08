@@ -132,3 +132,10 @@ def test_verify_uses_less_ram_than_sign():
     for name in ("ML-DSA-44", "ML-DSA-65", "ML-DSA-87"):
         a = ALGOS[name]
         assert a.verify_ram_kb < a.ram_kb
+
+
+def test_arduino_crypto_library_detected():
+    """rweather Arduino Crypto (Meshtastic's library): X25519, XEdDSA and AES-256 are found."""
+    found = scan(Path(__file__).parent / "fixtures" / "arduino_crypto")
+    families = {f.family for f in found.findings if f.library == "Arduino Crypto"}
+    assert {"ECDH", "EdDSA", "AES"} <= families
