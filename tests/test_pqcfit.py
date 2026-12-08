@@ -139,3 +139,8 @@ def test_arduino_crypto_library_detected():
     found = scan(Path(__file__).parent / "fixtures" / "arduino_crypto")
     families = {f.family for f in found.findings if f.library == "Arduino Crypto"}
     assert {"ECDH", "EdDSA", "AES"} <= families
+
+
+def test_noise_protocol_name_detected():
+    found = scan(Path(__file__).parent / "fixtures" / "arduino_crypto")
+    assert any(f.library == "Noise protocol" and f.family == "ECDH" for f in found.findings)

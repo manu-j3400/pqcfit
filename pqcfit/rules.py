@@ -159,6 +159,8 @@ SOURCE_RULES: list[Rule] = [
     _r("ECDSA", "Arduino Crypto", r"\bP521::(?:sign|verify|dh1|dh2)\s*\("),
     _r("AES-128", "Arduino Crypto", r"<\s*AES128\s*>|\bAES128\s+\w+\s*;"),
     _r("AES", "Arduino Crypto", r"<\s*AES256\s*>|\bAES256\s+\w+\s*;"),
+    # Noise protocol handshakes (noise-c and others) name their DH function in the protocol string
+    _r("ECDH", "Noise protocol", r"[\"']Noise_\w*_(?:25519|448)_\w+[\"']", "kex"),
     _r("ECDSA", "BearSSL", r"\bbr_ecdsa_\w+\s*\("),
     _r("RSA", "BearSSL", r"\bbr_rsa_\w+\s*\("),
     _r("TLS", "BearSSL", r"\bbr_ssl_client_init_full\s*\(", "tls"),
