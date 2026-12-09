@@ -93,6 +93,16 @@ def scan(root: str | os.PathLike, max_file_kb: int = 2048) -> ScanResult:
     result = ScanResult(root=str(root_p))
     seen: set[tuple] = set()
 
+    if root_p.is_file():  # a compiled image: constants and symbol names, no source
+        from pqcfit.binscan import load_image, scan_image
+
+        data = load_image(root_p)
+        result.files_scanned = 1
+        for family, library, role, offset, detail in scan_image(data):
+            result.findings.append(Finding(family, library, role, root_p.name, 0, f"0x{offset:x}: {detail}"))
+        result.findings.sort(key=lambda f: (f.family, f.snippet))
+        return result
+
     for dirpath, dirnames, filenames in os.walk(root_p):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for name in filenames:

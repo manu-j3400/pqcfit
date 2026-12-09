@@ -56,6 +56,16 @@ ML-KEM-512   handshake  10.9 ms    12.6 KB  5.1 KB  FITS
 | MCUboot `boot/bootutil` | STM32F0 | same | No ML-DSA variant fits; LMS verify FITS |
 | [Meshtastic](https://github.com/meshtastic/firmware) `src` | nRF52840, `--link meshtastic` | X25519 direct-message keys, XEdDSA node signatures (Arduino Crypto), P-256/TLS on the Ethernet API | FEASIBLE in RAM (ML-DSA-65 verify ~69 ms, 66 KB), but an ML-DSA-65 signature takes 14 LoRa frames and an ML-KEM-768 ciphertext 5 |
 
+## Compiled firmware
+
+Point pqcfit at a `.bin`, `.elf` or Intel `.hex` image instead of a source tree when you only have the binary (vendor firmware, a supplier's module):
+
+```
+pqcfit build/zephyr/zephyr.elf --chip nrf52840
+```
+
+It looks for two things. First, curve and hash constants: NIST P-256/P-384, secp256k1, Curve25519 and Ed25519 parameters (in both byte orders, since MCU libraries store big numbers as little-endian limbs), the AES S-box, SHA-256 round constants, and the RSA, EC and Ed25519 DER identifiers. Second, crypto function names left in symbol tables and log strings. Constants survive `strip`; names often don't. A constant shows the code is linked in, not that it runs, so treat binary results as an inventory. A 15 MB OpenSSL build scans in under 2 seconds.
+
 ## Radio links
 
 On low-bandwidth radios the packet, not the RAM, is often what breaks. `--link` adds how many frames each post-quantum public key, ciphertext and signature needs:
@@ -120,7 +130,6 @@ steps:
 
 ## Roadmap
 
-- Binary (compiled firmware) scanning
 - SBOM components alongside the CBOM for CRA submissions
 
 ## License

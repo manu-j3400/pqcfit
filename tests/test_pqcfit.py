@@ -231,3 +231,52 @@ def test_lms_without_timing_renders(tmp_path):
     assert rc == 0
     rec = json.loads(out.read_text())["needs"][0]["recommended"]
     assert rec["algorithm"].startswith("LMS") and rec["est_ms"] is None
+
+
+def _blob(*parts: bytes) -> bytes:
+    return b"\x00" * 64 + b"\x00\xff".join(parts) + b"\x00" * 64
+
+
+def test_binary_constants_both_byte_orders(tmp_path):
+    from pqcfit.binscan import _BIG_NUMBERS
+
+    p256 = next(be for fam, label, be in _BIG_NUMBERS if label == "NIST P-256 prime")
+    c25519 = next(be for fam, label, be in _BIG_NUMBERS if label.startswith("Curve25519"))
+    img = tmp_path / "fw.bin"
+    img.write_bytes(_blob(p256[::-1], c25519))  # little-endian limbs, big-endian bytes
+    found = scan(img)
+    assert found.files_scanned == 1
+    fams = {f.family: f for f in found.findings}
+    assert "ECC" in fams and "little-endian" in fams["ECC"].snippet
+    assert "ECDH" in fams and "big-endian" in fams["ECDH"].snippet
+    assert all(f.path == "fw.bin" and f.line == 0 for f in found.findings)
+
+
+def test_binary_symbol_names(tmp_path):
+    img = tmp_path / "fw.elf"
+    img.write_bytes(_blob(b"mbedtls_ecdsa_verify\x00", b"uECC_shared_secret\x00", b"wc_AesCbcEncrypt\x00"))
+    found = {(f.family, f.library) for f in scan(img).findings}
+    assert ("ECDSA", "mbedTLS") in found
+    assert ("ECDH", "micro-ecc") in found
+    assert ("AES", "wolfSSL") in found
+
+
+def test_intel_hex_is_decoded(tmp_path):
+    from pqcfit.binscan import load_image
+
+    payload = b"\x63\x7c\x77\x7b\xf2\x6b\x6f\xc5\x30\x01\x67\x2b\xfe\xd7\xab\x76"  # AES S-box start
+    rec = bytes([len(payload), 0x00, 0x00, 0x00]) + payload
+    line = ":" + rec.hex().upper() + f"{(-sum(rec)) & 0xFF:02X}"
+    img = tmp_path / "fw.hex"
+    img.write_text(line + "\n:00000001FF\n")
+    assert load_image(img) == payload
+    assert any(f.family == "AES" for f in scan(img).findings)
+
+
+def test_binary_cli_report(tmp_path):
+    img = tmp_path / "fw.bin"
+    img.write_bytes(_blob(b"mbedtls_ecdsa_verify\x00"))
+    out = tmp_path / "s.json"
+    main([str(img), "--chip", "nrf52840", "--json", str(out), "--sarif", str(tmp_path / "r.sarif"), "--fail-on", "never"])
+    sites = json.loads(out.read_text())["needs"][0]["sites"]
+    assert sites and sites[0].startswith("fw.bin (0x")

@@ -9,6 +9,11 @@ from pqcfit.rules import FAMILIES
 from pqcfit.scan import ScanResult
 
 
+def _loc(f) -> str:
+    """path:line for source; just the image name for binary findings (line 0)."""
+    return f.path if f.line == 0 else f"{f.path}:{f.line}"
+
+
 def _ms(ms: float | None) -> str:
     return "n/a" if ms is None else f"{ms:.1f} ms"
 
@@ -71,7 +76,7 @@ def text_report(result: ScanResult, plan: Plan, max_locations: int = 5) -> str:
             lines.append(f"  - {tip}")
         lines.append("  Where:")
         for f in n.findings[:max_locations]:
-            lines.append(f"    {f.path}:{f.line}  {f.snippet}")
+            lines.append(f"    {_loc(f)}  {f.snippet}")
         if len(n.findings) > max_locations:
             lines.append(f"    ... and {len(n.findings) - max_locations} more")
         lines.append("")
@@ -135,7 +140,7 @@ def json_summary(result: ScanResult, plan: Plan) -> dict:
             {
                 "need": i.need.key,
                 "replaces": i.need.replaces,
-                "sites": [f"{f.path}:{f.line}" for f in i.need.findings],
+                "sites": [_loc(f) + (f" ({f.snippet})" if f.line == 0 else "") for f in i.need.findings],
                 "recommended": None if not i.recommended else {
                     "algorithm": i.recommended.algo, "op": i.recommended.op,
                     "est_ms": None if i.recommended.ms is None else round(i.recommended.ms, 2), "ram_kb": i.recommended.ram_kb,

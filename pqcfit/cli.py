@@ -21,7 +21,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Find the cryptography in embedded firmware and check whether its "
                     "post-quantum replacement fits on your chip.",
     )
-    p.add_argument("path", help="Firmware project directory (ESP-IDF, PlatformIO, Zephyr, Arduino, ...)")
+    p.add_argument("path", help="Firmware project directory (ESP-IDF, PlatformIO, Zephyr, Arduino, ...) or a compiled image (.bin, .elf, .hex)")
     p.add_argument("--chip", choices=sorted(CHIPS), help="Target chip (default: detect, else esp32)")
     p.add_argument("--sram-kb", type=float, help="Override total SRAM in KB")
     p.add_argument("--mhz", type=float, help="Override CPU clock in MHz")
