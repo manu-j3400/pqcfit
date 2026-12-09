@@ -47,6 +47,8 @@ ML-KEM-512   handshake  10.9 ms    12.6 KB  5.1 KB  FITS
 
 ## Real-world results
 
+Full write-up with method and commits: [docs/findings-2026-12.md](docs/findings-2026-12.md).
+
 | Project | Chip | Finds | Verdict |
 |---|---|---|---|
 | ESP-IDF `examples/protocols/https_request` | ESP32 | esp-tls client | FEASIBLE: ML-KEM-768 ~11.5 ms |
