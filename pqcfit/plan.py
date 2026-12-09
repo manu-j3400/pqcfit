@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from pqcfit.data import ALGOS, CHIPS, KEM_LADDER, SIG_LADDER, Chip, estimate_ms
+from pqcfit.data import ALGOS, CHIPS, KEM_LADDER, LINKS, SIG_LADDER, Chip, Link, estimate_ms
 
 # Recommendation order: NIST level 3 is the common default (what TLS stacks and
 # esp-pqc ship), fall back to level 1/2 if it does not fit. Level 5 is shown
@@ -37,6 +37,7 @@ class Option:
     verdict: str  # "FITS" | "TIGHT" | "NO FIT"
     sizes: dict
     ram_upper_bound: bool = False  # RAM figure is the signing peak, used for a verify op
+    frames: dict = field(default_factory=dict)  # per size field: radio frames needed (with --link)
 
 
 @dataclass
@@ -56,6 +57,7 @@ class Plan:
     weak: list[tuple[str, list[Finding]]]
     already_pq: list[tuple[str, list[Finding]]]
     cnsa: bool
+    link: Link | None = None
 
     @property
     def verdict(self) -> str:
@@ -145,6 +147,25 @@ def _advice(need_key: str, chip: Chip, rec: Option | None, cnsa: bool) -> list[s
     return tips
 
 
+def frames_needed(size_bytes: int, link: Link) -> int:
+    """Frames to carry one message of size_bytes, ignoring any fragmentation header."""
+    return -(-size_bytes // link.payload_bytes)
+
+
+def _link_advice(need_key: str, rec: Option | None, link: Link) -> list[str]:
+    if rec is None or need_key == "boot":  # boot images arrive with the firmware, not per message
+        return []
+    parts = [f"{label} {rec.sizes[k]} B = {rec.frames[k]} frame{'s' if rec.frames[k] != 1 else ''}"
+             for k, label in (("public_key", "public key"), ("ciphertext", "ciphertext"),
+                              ("signature", "signature")) if k in rec.sizes]
+    tips = [f"Over {link.name} ({link.payload_bytes} B per frame): {', '.join(parts)}."]
+    if max(rec.frames.values()) > 1:
+        tips.append("These no longer fit in one frame: the protocol needs fragmentation and reassembly, "
+                    "and every extra frame costs airtime and duty cycle. Consider sending keys once and "
+                    "caching them, or a pre-shared-key or gateway design.")
+    return tips
+
+
 def build_plan(
     result: ScanResult,
     chip_key: str | None = None,
@@ -152,6 +173,7 @@ def build_plan(
     mhz: float | None = None,
     free_ram_kb: float | None = None,
     cnsa: bool = False,
+    link_key: str | None = None,
 ) -> Plan:
     key = (chip_key or result.detected_chip or "esp32").lower()
     if key not in CHIPS:
@@ -164,6 +186,10 @@ def build_plan(
         budget, source = free_ram_kb, "--free-ram-kb"
     else:
         budget, source = chip.sram_kb * 0.5, "assumed 50% of SRAM free for crypto (override with --free-ram-kb)"
+
+    if link_key is not None and link_key not in LINKS:
+        raise ValueError(f"unknown link '{link_key}'. Known: {', '.join(sorted(LINKS))}")
+    link = LINKS[link_key] if link_key else None
 
     needs: dict[str, Need] = {}
     weak: dict[str, list[Finding]] = {}
@@ -189,6 +215,9 @@ def build_plan(
         if role not in needs:
             continue
         opts = _options(role, chip, budget, cnsa)
+        if link:
+            for o in opts:
+                o.frames = {k: frames_needed(v, link) for k, v in o.sizes.items()}
         if cnsa:
             pref = [o.algo for o in opts]
         else:
@@ -196,6 +225,7 @@ def build_plan(
         ranked = [o for name in pref for o in opts if o.algo == name]
         rec = next((o for o in ranked if o.verdict == "FITS"), None) or \
             next((o for o in ranked if o.verdict == "TIGHT"), None)
-        items.append(PlanItem(needs[role], opts, rec, _advice(role, chip, rec, cnsa)))
+        advice = _advice(role, chip, rec, cnsa) + (_link_advice(role, rec, link) if link else [])
+        items.append(PlanItem(needs[role], opts, rec, advice))
 
-    return Plan(chip, budget, source, items, sorted(weak.items()), sorted(already.items()), cnsa)
+    return Plan(chip, budget, source, items, sorted(weak.items()), sorted(already.items()), cnsa, link)

@@ -65,6 +65,30 @@ ALGOS: dict[str, PQAlgo] = {
                         131.5, 8.7, {"public_key": 2592, "signature": 4627}, 102.0),
 }
 
+# --------------------------------------------------------------------------- #
+# Radio links: usable payload bytes per frame. Post-quantum keys, ciphertexts and
+# signatures are kilobytes, so on low-bandwidth radios the frame count, not RAM,
+# can be what blocks a migration.
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True)
+class Link:
+    name: str
+    payload_bytes: int
+    note: str
+
+
+LINKS: dict[str, Link] = {
+    "lora": Link("LoRa (raw)", 255, "SX126x/SX127x maximum payload"),
+    "meshtastic": Link("Meshtastic LoRa", 239, "255-byte LoRa payload minus Meshtastic's 16-byte header"),
+    "lorawan-eu868": Link("LoRaWAN EU868, DR0-2", 51, "maximum application payload at the slowest data rates"),
+    "ble": Link("BLE with Data Length Extension", 244, "251-byte LL payload minus L2CAP and ATT headers"),
+    "ble-legacy": Link("BLE, default ATT MTU", 20, "23-byte ATT MTU minus the 3-byte ATT header"),
+    "802154": Link("IEEE 802.15.4 (Thread, Zigbee)", 102,
+                   "127-byte frame minus up to 25 bytes of MAC overhead, before security headers"),
+}
+
 # Preferred order when picking the strongest variant that fits.
 KEM_LADDER = ["ML-KEM-1024", "ML-KEM-768", "ML-KEM-512"]
 SIG_LADDER = ["ML-DSA-87", "ML-DSA-65", "ML-DSA-44"]

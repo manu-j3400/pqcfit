@@ -53,10 +53,26 @@ ML-KEM-512   handshake  10.9 ms    12.6 KB  5.1 KB  FITS
 | ESP-IDF `components/bootloader_support` | ESP32 | ROM ECDSA + secure boot signature check | FEASIBLE: ML-DSA-65 verify ~14.7 ms |
 | MCUboot `boot/bootutil` | nRF52840 | ECDSA/RSA/Ed25519 image verify, **ECDH for encrypted images** | FEASIBLE: ML-DSA-65 verify ~69 ms, 66 KB; CNSA's ML-DSA-87 verify is TIGHT (102 KB) |
 | MCUboot `boot/bootutil` | STM32F401 (96 KB) | same | FEASIBLE, TIGHT: only ML-DSA-44 fits (43.5 KB) |
+| [Meshtastic](https://github.com/meshtastic/firmware) `src` | nRF52840, `--link meshtastic` | X25519 direct-message keys, XEdDSA node signatures (Arduino Crypto), P-256/TLS on the Ethernet API | FEASIBLE in RAM (ML-DSA-65 verify ~69 ms, 66 KB), but an ML-DSA-65 signature takes 14 LoRa frames and an ML-KEM-768 ciphertext 5 |
+
+## Radio links
+
+On low-bandwidth radios the packet, not the RAM, is often what breaks. `--link` adds how many frames each post-quantum public key, ciphertext and signature needs:
+
+| `--link` | Payload per frame |
+|---|---|
+| `lora` | 255 B (SX126x/SX127x maximum) |
+| `meshtastic` | 239 B (LoRa minus Meshtastic's 16-byte header) |
+| `lorawan-eu868` | 51 B (DR0-2 maximum application payload) |
+| `ble` | 244 B (Data Length Extension) |
+| `ble-legacy` | 20 B (default ATT MTU) |
+| `802154` | 102 B (Thread, Zigbee; before security headers) |
+
+Frame counts ignore any fragmentation header, so real protocols need slightly more.
 
 ## What it detects
 
-mbedTLS (classic and PSA Crypto API), wolfSSL/wolfCrypt, OpenSSL/BoringSSL, BearSSL, micro-ecc, TinyCrypt, Monocypher, libsodium, ESP-IDF (esp-tls, HTTPS OTA, HTTPS server, secure boot, DS peripheral, ROM verify), MCUboot and Zephyr Kconfig, ESP-IDF `sdkconfig`, and existing post-quantum code (liboqs / esp-pqc, wolfSSL ML-KEM/ML-DSA/LMS). Comments are ignored.
+mbedTLS (classic and PSA Crypto API), wolfSSL/wolfCrypt, OpenSSL/BoringSSL, BearSSL, micro-ecc, TinyCrypt, Monocypher, libsodium, ESP-IDF (esp-tls, HTTPS OTA, HTTPS server, secure boot, DS peripheral, ROM verify), MCUboot and Zephyr Kconfig, ESP-IDF `sdkconfig`, rweather's Arduino Crypto (used by Meshtastic), Noise protocol handshakes, and existing post-quantum code (liboqs / esp-pqc, wolfSSL ML-KEM/ML-DSA/LMS). Comments are ignored.
 
 Chip profiles: ESP32, -S2, -S3, -C3, -C5, -C6, -H2, RP2040, RP2350, STM32F0/F401/F411/L476, nRF52840, nRF5340. The chip is detected from `sdkconfig` or `platformio.ini`, or set with `--chip`. Override clock and RAM with `--mhz`, `--sram-kb`, `--free-ram-kb`.
 

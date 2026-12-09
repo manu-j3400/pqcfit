@@ -35,6 +35,10 @@ def text_report(result: ScanResult, plan: Plan, max_locations: int = 5) -> str:
         f"Target: {c.name} ({c.core}, {c.mhz:g} MHz, {c.sram_kb:g} KB SRAM)"
         + (f"   [detected from {result.chip_source}]" if result.chip_source else ""),
         f"RAM budget for crypto: {plan.ram_budget_kb:g} KB ({plan.budget_source})",
+    ]
+    if plan.link:
+        lines.append(f"Radio link: {plan.link.name}, {plan.link.payload_bytes} B per frame ({plan.link.note})")
+    lines += [
         "",
         f"VERDICT: {plan.verdict}",
         "",
@@ -51,8 +55,14 @@ def text_report(result: ScanResult, plan: Plan, max_locations: int = 5) -> str:
         for o in item.options:
             mark = " <- recommended" if item.recommended is o else ""
             ram = f"<={o.ram_kb:g} KB" if o.ram_upper_bound else f"{o.ram_kb:g} KB"
-            rows.append([o.algo, o.op, f"{o.ms:.1f} ms", ram, f"{o.code_kb:g} KB", o.verdict + mark])
-        lines.append(_table(rows, ["Option", "Op", "Est. time", "RAM", "Code", "Fit"]))
+            row = [o.algo, o.op, f"{o.ms:.1f} ms", ram, f"{o.code_kb:g} KB"]
+            if plan.link and n.key != "boot":
+                row.append(" + ".join(str(v) for v in o.frames.values()))
+            rows.append(row + [o.verdict + mark])
+        headers = ["Option", "Op", "Est. time", "RAM", "Code"]
+        if plan.link and n.key != "boot":
+            headers.append("Frames (" + " + ".join(k.replace("_", " ") for k in item.options[0].sizes) + ")")
+        lines.append(_table(rows, headers + ["Fit"]))
         for tip in item.advice:
             lines.append(f"  - {tip}")
         lines.append("  Where:")
@@ -115,6 +125,7 @@ def json_summary(result: ScanResult, plan: Plan) -> dict:
         "chip": {"name": plan.chip.name, "mhz": plan.chip.mhz, "sram_kb": plan.chip.sram_kb,
                  "detected_from": result.chip_source},
         "ram_budget_kb": plan.ram_budget_kb,
+        "link": None if not plan.link else {"name": plan.link.name, "payload_bytes": plan.link.payload_bytes},
         "counts": dict(counts),
         "needs": [
             {
@@ -127,7 +138,8 @@ def json_summary(result: ScanResult, plan: Plan) -> dict:
                     "verdict": i.recommended.verdict,
                 },
                 "options": [
-                    {"algorithm": o.algo, "est_ms": round(o.ms, 2), "ram_kb": o.ram_kb, "verdict": o.verdict}
+                    {"algorithm": o.algo, "est_ms": round(o.ms, 2), "ram_kb": o.ram_kb, "verdict": o.verdict,
+                     "sizes_bytes": o.sizes, **({"frames": o.frames} if o.frames else {})}
                     for o in i.options
                 ],
             }

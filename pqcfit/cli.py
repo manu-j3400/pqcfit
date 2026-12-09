@@ -8,7 +8,7 @@ import sys
 
 from pqcfit import __version__
 from pqcfit.cbom import to_cbom
-from pqcfit.data import CHIPS
+from pqcfit.data import CHIPS, LINKS
 from pqcfit.plan import build_plan
 from pqcfit.report import json_summary, markdown_report, text_report
 from pqcfit.scan import scan
@@ -26,6 +26,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--mhz", type=float, help="Override CPU clock in MHz")
     p.add_argument("--free-ram-kb", type=float,
                    help="RAM your firmware can spare for crypto at peak (default: 50%% of SRAM)")
+    p.add_argument("--link", choices=sorted(LINKS),
+                   help="Radio link: report how many frames PQ keys, ciphertexts and signatures need")
     p.add_argument("--cnsa", action="store_true", help="CNSA 2.0 mode: only ML-KEM-1024 / ML-DSA-87")
     p.add_argument("--cbom", metavar="FILE", help="Write a CycloneDX 1.6 CBOM (JSON)")
     p.add_argument("--json", metavar="FILE", help="Write a JSON summary")
@@ -38,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
 
     result = scan(args.path)
     try:
-        plan = build_plan(result, args.chip, args.sram_kb, args.mhz, args.free_ram_kb, args.cnsa)
+        plan = build_plan(result, args.chip, args.sram_kb, args.mhz, args.free_ram_kb, args.cnsa, args.link)
     except ValueError as exc:
         p.error(str(exc))
 

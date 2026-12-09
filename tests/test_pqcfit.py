@@ -144,3 +144,41 @@ def test_arduino_crypto_library_detected():
 def test_noise_protocol_name_detected():
     found = scan(Path(__file__).parent / "fixtures" / "arduino_crypto")
     assert any(f.library == "Noise protocol" and f.family == "ECDH" for f in found.findings)
+
+
+def test_frames_needed_rounds_up():
+    from pqcfit.data import LINKS
+    from pqcfit.plan import frames_needed
+
+    assert frames_needed(239, LINKS["meshtastic"]) == 1
+    assert frames_needed(240, LINKS["meshtastic"]) == 2
+    assert frames_needed(2420, LINKS["meshtastic"]) == 11  # ML-DSA-44 signature
+
+
+def test_link_adds_frames_and_advice():
+    plan = build_plan(scan(Path(__file__).parent / "fixtures" / "arduino_crypto"), "nrf52840", link_key="lorawan-eu868")
+    assert plan.link is not None and plan.link.payload_bytes == 51
+    kex = next(i for i in plan.items if i.need.key == "kex")
+    assert kex.recommended is not None
+    assert kex.recommended.frames["ciphertext"] == -(-kex.recommended.sizes["ciphertext"] // 51)
+    assert any("fragmentation" in tip for tip in kex.advice)
+
+
+def test_no_link_means_no_frames():
+    plan = build_plan(scan(Path(__file__).parent / "fixtures" / "arduino_crypto"), "nrf52840")
+    assert plan.link is None
+    assert all(not o.frames for i in plan.items for o in i.options)
+
+
+def test_unknown_link_is_rejected():
+    with pytest.raises(ValueError):
+        build_plan(scan(FIX), "esp32", link_key="carrier-pigeon")
+
+
+def test_cli_link_json(tmp_path):
+    out = tmp_path / "s.json"
+    main([str(Path(__file__).parent / "fixtures" / "arduino_crypto"), "--chip", "nrf52840",
+          "--link", "ble", "--json", str(out), "--fail-on", "never"])
+    data = json.loads(out.read_text())
+    assert data["link"]["payload_bytes"] == 244
+    assert all("frames" in o for n in data["needs"] for o in n["options"])
