@@ -1,0 +1,27 @@
+name: action-test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the pqcfit action on a fixture
+        uses: ./
+        with:
+          path: tests/fixtures/arduino_crypto
+          chip: nrf52840
+          link: meshtastic
+          fail-on: never
+      - name: ESP-IDF project, chip detected from sdkconfig
+        uses: ./
+        with:
+          path: tests/fixtures/esp_app
+          fail-on: never

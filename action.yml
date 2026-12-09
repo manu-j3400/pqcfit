@@ -1,0 +1,62 @@
+name: pqcfit
+description: Find quantum-vulnerable crypto in firmware and check whether ML-KEM / ML-DSA / LMS fit your microcontroller.
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  path:
+    description: Firmware project directory or compiled image (.bin, .elf, .hex)
+    default: "."
+  chip:
+    description: Target chip (esp32, nrf52840, stm32f401, rp2040, ...). Empty = detect, else esp32.
+    default: ""
+  link:
+    description: Radio link for frame counts (lora, meshtastic, lorawan-eu868, ble, ble-legacy, 802154). Empty = none.
+    default: ""
+  fail-on:
+    description: blocked (default), broken or never
+    default: blocked
+  sarif:
+    description: Write SARIF to this file and upload it to GitHub code scanning (needs security-events write). Empty = skip.
+    default: ""
+  version:
+    description: pqcfit version from PyPI. Empty = latest.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install pqcfit
+      shell: bash
+      env:
+        PQCFIT_VERSION: ${{ inputs.version }}
+      run: python -m pip install --disable-pip-version-check "pqcfit${PQCFIT_VERSION:+==$PQCFIT_VERSION}"
+    - name: Run pqcfit
+      shell: bash
+      env:
+        IN_PATH: ${{ inputs.path }}
+        IN_CHIP: ${{ inputs.chip }}
+        IN_LINK: ${{ inputs.link }}
+        IN_FAIL: ${{ inputs.fail-on }}
+        IN_SARIF: ${{ inputs.sarif }}
+      run: |
+        args=("$IN_PATH" --fail-on "$IN_FAIL" --md "$RUNNER_TEMP/pqcfit.md")
+        [ -n "$IN_CHIP" ] && args+=(--chip "$IN_CHIP")
+        [ -n "$IN_LINK" ] && args+=(--link "$IN_LINK")
+        [ -n "$IN_SARIF" ] && args+=(--sarif "$IN_SARIF")
+        set +e
+        pqcfit "${args[@]}"
+        status=$?
+        set -e
+        cat "$RUNNER_TEMP/pqcfit.md" >> "$GITHUB_STEP_SUMMARY"
+        exit $status
+    - name: Upload SARIF
+      if: ${{ always() && inputs.sarif != '' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif }}
+        category: pqcfit

@@ -109,6 +109,23 @@ These are first-order estimates for planning. Measure on your hardware before sh
 - run: pqcfit . --cbom cbom.json --fail-on blocked
 ```
 
+### GitHub Action
+
+```yaml
+permissions:
+  contents: read
+  security-events: write   # only for sarif
+steps:
+  - uses: actions/checkout@v4
+  - uses: manu-j3400/pqcfit@main
+    with:
+      chip: nrf52840          # optional; detected from sdkconfig/platformio.ini
+      link: ble               # optional radio frame counts
+      sarif: pqcfit.sarif     # optional: alerts in the Security tab
+```
+
+The report also lands in the job summary.
+
 ### GitHub code scanning
 
 `--sarif` writes SARIF 2.1.0. Each quantum-vulnerable call site becomes an alert on its line, with the suggested replacement for your chip in the message. Run it from the repository root so paths match:
