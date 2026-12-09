@@ -89,6 +89,12 @@ LINKS: dict[str, Link] = {
                    "127-byte frame minus up to 25 bytes of MAC overhead, before security headers"),
 }
 
+# Stateful hash-based signatures for firmware signing (CNSA 2.0 names LMS/XMSS for this).
+# Verify-only figures for LMS/HSS L=1, H=20, W=8 over SHA-256, measured by wolfSSL for
+# wolfBoot on a Cortex-M0+ (NXP KL26): 14.9 KB code, 5.7 KB peak RAM, 1776 B signature [WOLFBOOT-KL26].
+# No per-chip timing is published, so pqcfit reports none.
+LMS = PQAlgo("LMS-H20-W8", "sig", 5, {}, 5.7, 14.9, {"public_key": 60, "signature": 1776}, 5.7)
+
 # Preferred order when picking the strongest variant that fits.
 KEM_LADDER = ["ML-KEM-1024", "ML-KEM-768", "ML-KEM-512"]
 SIG_LADDER = ["ML-DSA-87", "ML-DSA-65", "ML-DSA-44"]

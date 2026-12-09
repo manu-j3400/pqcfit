@@ -73,7 +73,9 @@ def test_signing_on_tiny_chip_is_blocked():
 def test_cnsa_mode_only_level5():
     plan = build_plan(scan(FIX), cnsa=True)
     for item in plan.items:
-        assert [o.algo for o in item.options] in (["ML-KEM-1024"], ["ML-DSA-87"])
+        algos = [o.algo for o in item.options if not o.algo.startswith("LMS")]  # CNSA 2.0 allows LMS for firmware
+        assert algos in (["ML-KEM-1024"], ["ML-DSA-87"])
+        assert item.need.key == "boot" or len(algos) == len(item.options)
 
 
 def test_free_ram_override_changes_verdict():
@@ -199,3 +201,33 @@ def test_sarif_output(tmp_path):
     loc = ecdh[0]["locations"][0]["physicalLocation"]
     assert loc["artifactLocation"]["uri"].endswith("node.cpp") and loc["region"]["startLine"] >= 1
     assert not any(r["ruleId"] == "pqcfit/aes" for r in run["results"])  # quantum-safe: not flagged
+
+
+BOOTLOADER = Path(__file__).parent / "fixtures" / "bootloader"
+
+
+def test_bootloader_paths_are_secure_boot():
+    plan = build_plan(scan(BOOTLOADER), "nrf52840")
+    assert [i.need.key for i in plan.items] == ["boot"]
+
+
+def test_lms_recommended_when_ml_dsa_does_not_fit():
+    plan = build_plan(scan(BOOTLOADER), "stm32f0")
+    boot = plan.items[0]
+    assert all(o.verdict == "NO FIT" for o in boot.options if o.algo.startswith("ML-DSA"))
+    assert boot.recommended is not None and boot.recommended.algo.startswith("LMS")
+    assert boot.recommended.ms is None
+    assert plan.verdict == "FEASIBLE"
+
+
+def test_ml_dsa_still_preferred_when_it_fits():
+    boot = build_plan(scan(BOOTLOADER), "nrf52840").items[0]
+    assert boot.recommended is not None and boot.recommended.algo == "ML-DSA-65"
+
+
+def test_lms_without_timing_renders(tmp_path):
+    out = tmp_path / "s.json"
+    rc = main([str(BOOTLOADER), "--chip", "stm32f0", "--json", str(out), "--sarif", str(tmp_path / "r.sarif")])
+    assert rc == 0
+    rec = json.loads(out.read_text())["needs"][0]["recommended"]
+    assert rec["algorithm"].startswith("LMS") and rec["est_ms"] is None

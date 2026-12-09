@@ -52,7 +52,8 @@ ML-KEM-512   handshake  10.9 ms    12.6 KB  5.1 KB  FITS
 | ESP-IDF `examples/protocols/https_request` | ESP32 | esp-tls client | FEASIBLE: ML-KEM-768 ~11.5 ms |
 | ESP-IDF `components/bootloader_support` | ESP32 | ROM ECDSA + secure boot signature check | FEASIBLE: ML-DSA-65 verify ~14.7 ms |
 | MCUboot `boot/bootutil` | nRF52840 | ECDSA/RSA/Ed25519 image verify, **ECDH for encrypted images** | FEASIBLE: ML-DSA-65 verify ~69 ms, 66 KB; CNSA's ML-DSA-87 verify is TIGHT (102 KB) |
-| MCUboot `boot/bootutil` | STM32F401 (96 KB) | same | FEASIBLE, TIGHT: only ML-DSA-44 fits (43.5 KB) |
+| MCUboot `boot/bootutil` | STM32F401 (96 KB) | same | ML-DSA-44 verify is TIGHT (43.5 KB); LMS verify FITS (5.7 KB) |
+| MCUboot `boot/bootutil` | STM32F0 | same | No ML-DSA variant fits; LMS verify FITS |
 | [Meshtastic](https://github.com/meshtastic/firmware) `src` | nRF52840, `--link meshtastic` | X25519 direct-message keys, XEdDSA node signatures (Arduino Crypto), P-256/TLS on the Ethernet API | FEASIBLE in RAM (ML-DSA-65 verify ~69 ms, 66 KB), but an ML-DSA-65 signature takes 14 LoRa frames and an ML-KEM-768 ciphertext 5 |
 
 ## Radio links
@@ -84,6 +85,7 @@ Costs come from published measurements of the PQClean reference implementations:
 - **Cortex-M4/M33**: 2.0x fewer cycles than M0+ (same paper, Table X, vs pqm4).
 - **Espressif RISC-V**: calibrated on Espressif's ESP32-C5 measurement (ML-DSA-65 verify = 3.53 Mcycles). pqcfit's estimate for that case is 44.0 ms at 80 MHz; Espressif measured ~44 ms. Xtensa cores (ESP32, -S3) are assumed to match.
 
+- **LMS** (firmware signing only): LMS/HSS L=1, H=20, W=8 over SHA-256 as measured by wolfSSL for wolfBoot on a Cortex-M0+ (NXP KL26): 5.7 KB peak RAM, 14.9 KB code, 1,776 B signature ([source](https://www.wolfssl.com/?p=47977)). No per-chip timing is published, so pqcfit shows `n/a`. Signature checks in bootloader code (`bootutil/`, `bootloader*/`, `wolfboot/`, `secure_boot*/`) count as secure boot, and pqcfit recommends LMS there when ML-DSA doesn't fit comfortably.
 - **Verify-only RAM** for ML-DSA: measured by pqcfit (see [`bench/`](bench/)). Verifying needs ~25% less RAM than signing (ML-DSA-65: 66 KB vs 87 KB), which is the difference between fitting and not on many 96-128 KB parts.
 
 Time is `cycles x core factor / clock`. A replacement **FITS** if its RAM is under 70% of the crypto budget, is **TIGHT** up to 100%, and is **NO FIT** above.
@@ -118,7 +120,6 @@ steps:
 
 ## Roadmap
 
-- LMS/XMSS cost data for firmware signing
 - Binary (compiled firmware) scanning
 - SBOM components alongside the CBOM for CRA submissions
 

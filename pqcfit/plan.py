@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
-from pqcfit.data import ALGOS, CHIPS, KEM_LADDER, LINKS, SIG_LADDER, Chip, Link, estimate_ms
+from pqcfit.data import ALGOS, CHIPS, KEM_LADDER, LINKS, LMS, SIG_LADDER, Chip, Link, estimate_ms
 
 # Recommendation order: NIST level 3 is the common default (what TLS stacks and
 # esp-pqc ship), fall back to level 1/2 if it does not fit. Level 5 is shown
@@ -31,7 +32,7 @@ class Need:
 class Option:
     algo: str
     op: str
-    ms: float
+    ms: float | None  # None: no timing data for this algorithm
     ram_kb: float
     code_kb: float
     verdict: str  # "FITS" | "TIGHT" | "NO FIT"
@@ -74,12 +75,18 @@ class Plan:
         return "FEASIBLE"
 
 
+# Directories that hold bootloader code: a signature check there is a secure-boot check.
+_BOOT_PATH = re.compile(r"(?:^|/)(?:bootutil|bootloader\w*|wolfboot|secure_boot\w*|mcuboot)(?:/|$)", re.IGNORECASE)
+
+
 def _role_of(f: Finding) -> str:
+    fam = FAMILIES[f.family]
+    if fam.primitive == "signature" and f.role in ("", "verify") and _BOOT_PATH.search(f.path.replace("\\", "/")):
+        return "boot"
     if f.role in ("sign", "verify", "kex", "boot"):
         return f.role
     if f.role == "tls":
         return "kex"
-    fam = FAMILIES[f.family]
     # Unknown role: devices verify far more often than they sign.
     return "verify" if fam.primitive == "signature" else "kex"
 
@@ -112,6 +119,10 @@ def _options(need_key: str, chip: Chip, budget_kb: float, cnsa: bool) -> list[Op
         else:
             verdict = "FITS"
         opts.append(Option(name, op, estimate_ms(a, op, chip), ram, a.code_kb, verdict, a.sizes, upper))
+    if need_key == "boot":
+        ram = LMS.verify_ram_kb or LMS.ram_kb
+        verdict = "NO FIT" if ram > budget_kb else "TIGHT" if ram > TIGHT_FRACTION * budget_kb else "FITS"
+        opts.append(Option(LMS.name, "verify", None, ram, LMS.code_kb, verdict, LMS.sizes))
     return opts
 
 
@@ -131,8 +142,10 @@ def _advice(need_key: str, chip: Chip, rec: Option | None, cnsa: bool) -> list[s
             f"signature {rec.sizes['signature']} B (vs ~64 B for ECDSA-P256)."
         )
     if need_key == "boot":
-        tips.append("CNSA 2.0 names LMS/XMSS (NIST SP 800-208) for firmware signing; hash-based verify is cheap "
-                    "but signing keys are stateful and must be managed on the build server.")
+        tips.append("CNSA 2.0 names LMS/XMSS (NIST SP 800-208) for firmware signing. LMS verify is cheap: wolfBoot "
+                    "measured 5.7 KB peak RAM and 14.9 KB code for LMS (L=1, H=20, W=8) on a Cortex-M0+. The cost "
+                    "is on the build server: signing keys are stateful and a key can sign at most 2^H images. "
+                    "MCUboot support is in progress (mcu-tools/mcuboot#2707); wolfBoot ships it.")
         if is_esp:
             tips.append("esp-pqc's pqc_boot_verify example adds ML-DSA-65 to Secure Boot V2 "
                         "(Espressif measured ~78 ms extra boot time at 80 MHz on ESP32-C5).")
@@ -225,6 +238,10 @@ def build_plan(
         ranked = [o for name in pref for o in opts if o.algo == name]
         rec = next((o for o in ranked if o.verdict == "FITS"), None) or \
             next((o for o in ranked if o.verdict == "TIGHT"), None)
+        if role == "boot" and (rec is None or rec.verdict == "TIGHT"):
+            # ML-DSA doesn't fit comfortably: stateful LMS verify needs only a few KB.
+            lms = next((o for o in opts if o.algo == LMS.name and o.verdict == "FITS"), None)
+            rec = lms or rec
         advice = _advice(role, chip, rec, cnsa) + (_link_advice(role, rec, link) if link else [])
         items.append(PlanItem(needs[role], opts, rec, advice))
 

@@ -24,8 +24,9 @@ def _replacement(f: Finding, plan: Plan) -> str:
             frames = ""
             if rec.frames and plan.link:
                 frames = ", " + " + ".join(str(v) for v in rec.frames.values()) + f" frames on {plan.link.name}"
+            when = "" if rec.ms is None else f"~{rec.ms:.0f} ms, "
             return (f" Suggested replacement on {plan.chip.name}: {rec.algo} {rec.op} "
-                    f"(~{rec.ms:.0f} ms, {rec.ram_kb:g} KB RAM, {rec.verdict}{frames}).")
+                    f"({when}{rec.ram_kb:g} KB RAM, {rec.verdict}{frames}).")
     return ""
 
 

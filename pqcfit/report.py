@@ -9,6 +9,10 @@ from pqcfit.rules import FAMILIES
 from pqcfit.scan import ScanResult
 
 
+def _ms(ms: float | None) -> str:
+    return "n/a" if ms is None else f"{ms:.1f} ms"
+
+
 def _table(rows: list[list[str]], headers: list[str]) -> str:
     widths = [max(len(str(x)) for x in col) for col in zip(headers, *rows)] if rows else [len(h) for h in headers]
     line = lambda r: "  ".join(str(c).ljust(w) for c, w in zip(r, widths))
@@ -55,7 +59,7 @@ def text_report(result: ScanResult, plan: Plan, max_locations: int = 5) -> str:
         for o in item.options:
             mark = " <- recommended" if item.recommended is o else ""
             ram = f"<={o.ram_kb:g} KB" if o.ram_upper_bound else f"{o.ram_kb:g} KB"
-            row = [o.algo, o.op, f"{o.ms:.1f} ms", ram, f"{o.code_kb:g} KB"]
+            row = [o.algo, o.op, _ms(o.ms), ram, f"{o.code_kb:g} KB"]
             if plan.link and n.key != "boot":
                 row.append(" + ".join(str(v) for v in o.frames.values()))
             rows.append(row + [o.verdict + mark])
@@ -111,7 +115,7 @@ def markdown_report(result: ScanResult, plan: Plan) -> str:
                "| Option | Op | Est. time | RAM | Fit |", "|---|---|---|---|---|"]
         for o in item.options:
             rec = " (recommended)" if item.recommended is o else ""
-            md.append(f"| {o.algo} | {o.op} | {o.ms:.1f} ms | {o.ram_kb:g} KB | {o.verdict}{rec} |")
+            md.append(f"| {o.algo} | {o.op} | {_ms(o.ms)} | {o.ram_kb:g} KB | {o.verdict}{rec} |")
         md.append("")
         md += [f"- {t}" for t in item.advice]
     return "\n".join(md) + "\n"
@@ -134,11 +138,11 @@ def json_summary(result: ScanResult, plan: Plan) -> dict:
                 "sites": [f"{f.path}:{f.line}" for f in i.need.findings],
                 "recommended": None if not i.recommended else {
                     "algorithm": i.recommended.algo, "op": i.recommended.op,
-                    "est_ms": round(i.recommended.ms, 2), "ram_kb": i.recommended.ram_kb,
+                    "est_ms": None if i.recommended.ms is None else round(i.recommended.ms, 2), "ram_kb": i.recommended.ram_kb,
                     "verdict": i.recommended.verdict,
                 },
                 "options": [
-                    {"algorithm": o.algo, "est_ms": round(o.ms, 2), "ram_kb": o.ram_kb, "verdict": o.verdict,
+                    {"algorithm": o.algo, "est_ms": None if o.ms is None else round(o.ms, 2), "ram_kb": o.ram_kb, "verdict": o.verdict,
                      "sizes_bytes": o.sizes, **({"frames": o.frames} if o.frames else {})}
                     for o in i.options
                 ],
