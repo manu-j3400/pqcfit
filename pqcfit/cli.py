@@ -11,6 +11,7 @@ from pqcfit.cbom import to_cbom
 from pqcfit.data import CHIPS, LINKS
 from pqcfit.plan import build_plan
 from pqcfit.report import json_summary, markdown_report, text_report
+from pqcfit.sarif import to_sarif
 from pqcfit.scan import scan
 
 
@@ -32,6 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--cbom", metavar="FILE", help="Write a CycloneDX 1.6 CBOM (JSON)")
     p.add_argument("--json", metavar="FILE", help="Write a JSON summary")
     p.add_argument("--md", metavar="FILE", help="Write a Markdown report")
+    p.add_argument("--sarif", metavar="FILE", help="Write SARIF 2.1.0 for GitHub code scanning")
     p.add_argument("--fail-on", choices=["blocked", "broken", "never"], default="blocked",
                    help="Exit 1 when a migration is blocked (default), when any quantum-broken "
                         "crypto exists, or never")
@@ -53,6 +55,10 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.json, "w") as f:
             json.dump(json_summary(result, plan), f, indent=2)
         print(f"JSON written: {args.json}")
+    if args.sarif:
+        with open(args.sarif, "w") as f:
+            json.dump(to_sarif(result, plan), f, indent=2)
+        print(f"SARIF written: {args.sarif}")
     if args.md:
         with open(args.md, "w") as f:
             f.write(markdown_report(result, plan))

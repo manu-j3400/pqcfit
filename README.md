@@ -97,6 +97,23 @@ These are first-order estimates for planning. Measure on your hardware before sh
 - run: pqcfit . --cbom cbom.json --fail-on blocked
 ```
 
+### GitHub code scanning
+
+`--sarif` writes SARIF 2.1.0. Each quantum-vulnerable call site becomes an alert on its line, with the suggested replacement for your chip in the message. Run it from the repository root so paths match:
+
+```yaml
+permissions:
+  security-events: write
+steps:
+  - uses: actions/checkout@v4
+  - run: pip install pqcfit
+  - run: pqcfit . --chip nrf52840 --sarif pqcfit.sarif --fail-on never
+  - uses: github/codeql-action/upload-sarif@v3
+    with:
+      sarif_file: pqcfit.sarif
+      category: pqcfit
+```
+
 `--fail-on blocked` (default) exits 1 when a needed replacement cannot fit. `--fail-on broken` exits 1 whenever quantum-vulnerable crypto exists. `--cnsa` restricts choices to the CNSA 2.0 level-5 sets (ML-KEM-1024, ML-DSA-87).
 
 ## Roadmap

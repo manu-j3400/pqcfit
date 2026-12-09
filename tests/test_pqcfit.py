@@ -182,3 +182,20 @@ def test_cli_link_json(tmp_path):
     data = json.loads(out.read_text())
     assert data["link"]["payload_bytes"] == 244
     assert all("frames" in o for n in data["needs"] for o in n["options"])
+
+
+def test_sarif_output(tmp_path):
+    out = tmp_path / "r.sarif"
+    main([str(Path(__file__).parent / "fixtures" / "arduino_crypto"), "--chip", "nrf52840",
+          "--link", "meshtastic", "--sarif", str(out), "--fail-on", "never"])
+    sarif = json.loads(out.read_text())
+    run = sarif["runs"][0]
+    assert sarif["version"] == "2.1.0" and run["tool"]["driver"]["name"] == "pqcfit"
+    rule_ids = {r["id"] for r in run["tool"]["driver"]["rules"]}
+    assert {r["ruleId"] for r in run["results"]} <= rule_ids
+    ecdh = [r for r in run["results"] if r["ruleId"] == "pqcfit/ecdh"]
+    assert ecdh and ecdh[0]["level"] == "error"
+    assert "ML-KEM" in ecdh[0]["message"]["text"] and "frames on Meshtastic" in ecdh[0]["message"]["text"]
+    loc = ecdh[0]["locations"][0]["physicalLocation"]
+    assert loc["artifactLocation"]["uri"].endswith("node.cpp") and loc["region"]["startLine"] >= 1
+    assert not any(r["ruleId"] == "pqcfit/aes" for r in run["results"])  # quantum-safe: not flagged
