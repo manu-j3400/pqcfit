@@ -8,9 +8,9 @@ Timings are estimates scaled from published Cortex-M0+ measurements; RAM for ML-
 
 | Project (commit) | Chip | Quantum-broken crypto found | Recommended replacement | Fits? |
 |---|---|---|---|---|
-| [Meshtastic](https://github.com/meshtastic/firmware) `src` (4816713) | nRF52840 | X25519 DM key exchange, XEdDSA node signatures, P-256 + TLS 1.2 (Ethernet API) | ML-KEM-768 (~54 ms, 18.9 KB); ML-DSA-65 verify (~69 ms, 65.8 KB) and sign (~246 ms, 86.7 KB) | RAM yes; LoRa frames no (below) |
+| [Meshtastic](https://github.com/meshtastic/firmware) `src` (4816713) | nRF52840 | X25519 DM key exchange, XEdDSA node signatures, P-256 + TLS 1.2 (Ethernet API) | ML-KEM-768 (~54 ms, 17.6 KiB); ML-DSA-65 verify (~69 ms, 61.4 KiB) and sign (~246 ms, 84.8 KiB) | RAM yes; LoRa frames no (below) |
 | [MCUboot](https://github.com/mcu-tools/mcuboot) `boot` (e710785) | nRF52840 | ECDSA, RSA, Ed25519 image signatures; ECDH/X25519 for encrypted images | ML-DSA-65 verify; ML-KEM-768 | Yes |
-| MCUboot `boot` | STM32F401 (96 KB) | same | LMS verify (5.7 KB); ML-KEM-768 | Yes. ML-DSA-44 verify would be tight (43.5 of 48 KB) |
+| MCUboot `boot` | STM32F401 (96 KB) | same | LMS verify (5.7 KB); ML-KEM-768 | Yes. ML-DSA-44 verify would be tight (38.8 of 48 KiB) |
 | MCUboot `boot` | STM32F0 | same | LMS verify (5.7 KB); ML-KEM-512 | Signatures: only LMS fits. Key exchange: tight |
 | [ESPHome](https://github.com/esphome/esphome) `components` (2de71662) | ESP32 | TLS/MQTT, RSA, Noise_NNpsk0_25519 API encryption | ML-KEM-768 (~12 ms); ML-DSA-65 verify (~15 ms) | Yes |
 | [Tasmota](https://github.com/arendst/Tasmota) `tasmota` (6e24d2e) | ESP32 | BearSSL ECDSA and RSA (TLS for MQTT, AWS IoT) | ML-DSA-65 verify | Yes, but BearSSL has no post-quantum algorithms, so it needs a library change |
@@ -38,7 +38,7 @@ pqcfit src --chip nrf52840 --link meshtastic
 
 MCUboot verifies images with ECDSA, RSA or Ed25519, and its encrypted-image option uses ECDH (P-256 or X25519) to wrap the image key. pqcfit classifies the checks in `bootutil/` as secure boot.
 
-ML-DSA-65 verify fits comfortably on nRF52840-class parts (256 KB SRAM). On a 96 KB STM32F401, ML-DSA-44 verify needs 43.5 KB of an assumed 48 KB budget; on an STM32F0 no ML-DSA set fits. LMS verify needs about 5.7 KB (wolfBoot's Cortex-M0+ measurement), which is why MCUboot's LMS work ([#2707](https://github.com/mcu-tools/mcuboot/pull/2707)) matters for small parts. The encrypted-image key exchange has no post-quantum option yet.
+ML-DSA-65 verify fits comfortably on nRF52840-class parts (256 KB SRAM). On a 96 KB STM32F401, ML-DSA-44 verify needs 38.8 KiB of an assumed 48 KiB budget; on an STM32F0 no ML-DSA set fits. LMS verify needs about 5.7 KB (wolfBoot's Cortex-M0+ measurement), which is why MCUboot's LMS work ([#2707](https://github.com/mcu-tools/mcuboot/pull/2707)) matters for small parts. The encrypted-image key exchange has no post-quantum option yet.
 
 ## ESPHome and Tasmota
 
@@ -55,3 +55,6 @@ git clone --depth 1 https://github.com/mcu-tools/mcuboot && pqcfit mcuboot/boot 
 ```
 
 Results depend on each project's commit; the ones above are listed in the table.
+
+
+> **Update (0.6.0):** memory figures now come from bare-metal Cortex-M4 measurements in QEMU (`bench/arm`), in KiB, replacing the earlier x86 stack measurements. Verdicts in this document are unchanged.

@@ -79,7 +79,7 @@ def test_cnsa_mode_only_level5():
 
 
 def test_free_ram_override_changes_verdict():
-    plan = build_plan(scan(FIX), free_ram_kb=60)
+    plan = build_plan(scan(FIX), free_ram_kb=50)
     verify = next(i for i in plan.items if i.need.key == "verify")
     assert verify.recommended.algo == "ML-DSA-44"
     assert verify.recommended.verdict == "TIGHT"
@@ -121,7 +121,7 @@ def test_empty_project(tmp_path):
 
 
 def test_measured_verify_ram_makes_blackpill_feasible(tmp_path):
-    # STM32F401 (96 KB SRAM, 48 KB budget): ML-DSA-44 verify needs ~43.5 KB measured.
+    # STM32F401 (96 KB SRAM, 48 KB budget): ML-DSA-44 verify needs ~38.8 KiB (Cortex-M4 measurement).
     (tmp_path / "ota.c").write_text("int f(){ return mbedtls_ecdsa_read_signature(a,b,c,d,e); }\n")
     plan = build_plan(scan(tmp_path), chip_key="stm32f401")
     item = plan.items[0]

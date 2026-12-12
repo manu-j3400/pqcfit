@@ -13,11 +13,14 @@ Sources
             developer.espressif.com. ML-DSA-65 verify = 3,533,980 cycles on
             ESP32-C5; hybrid Secure Boot V2 adds ~78 ms at 80 MHz.
   [FIPS]    FIPS 203 / FIPS 204 parameter sets (key, ciphertext, signature sizes).
-  [STACK]   pqcfit's own measurement (Dec 2026): PQClean "clean" ML-DSA, gcc -O3,
-            peak stack per operation by stack painting. Cross-check: measured
-            sign peaks (56.1 / 82.1 / 124.1 KB) are within ~5% of [RP2040]'s
-            totals. Verify-only RAM = measured verify stack + public key +
-            signature buffers.
+  [STACK]   pqcfit's own measurement (Dec 2026, bench/arm): PQClean "clean"
+            (commit 0586a82) built with arm-none-eabi-gcc -O3 for Cortex-M4 and
+            Cortex-M0+, run bare-metal in QEMU (mps2-an386); peak stack per
+            operation by stack painting, plus the operand buffers the caller must
+            hold. Cross-check: ML-DSA sign totals (56,808 / 86,817 / 132,007 B)
+            match [RP2040]'s 56.8 / 86.7 / 131.5 KB to within 0.4%.
+
+Memory is in KiB (1024 B) throughout, the unit of the chip SRAM sizes below.
 """
 
 from __future__ import annotations
@@ -25,10 +28,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 # --------------------------------------------------------------------------- #
-# Algorithm costs, baseline = Cortex-M0+ cycles (kilocycles) and memory (KB).
+# Algorithm costs, baseline = Cortex-M0+ cycles (kilocycles) and memory (KiB).
 # kcycles = measured ms on RP2040 x 125 MHz.  [RP2040]
-# ram_kb is the peak over all operations (reached while signing) [RP2040 Table IX];
-# verify_ram_kb is the measured verify-only peak [STACK].
+# ram_kb is the peak stack + operands over all operations (signing, or decapsulation
+# for ML-KEM); verify_ram_kb is the verify-only peak. Both measured on Cortex-M4 [STACK].
 # --------------------------------------------------------------------------- #
 
 
@@ -47,22 +50,22 @@ class PQAlgo:
 ALGOS: dict[str, PQAlgo] = {
     "ML-KEM-512": PQAlgo("ML-KEM-512", "kem", 1,
                          {"keygen": 1242.5, "encaps": 1441.3, "decaps": 1778.8, "handshake": 4464},
-                         12.6, 5.1, {"public_key": 800, "ciphertext": 768}),
+                         11.7, 5.1, {"public_key": 800, "ciphertext": 768}),
     "ML-KEM-768": PQAlgo("ML-KEM-768", "kem", 3,
                          {"keygen": 2002.5, "encaps": 2322.5, "decaps": 2752.5, "handshake": 7077},
-                         18.9, 5.2, {"public_key": 1184, "ciphertext": 1088}),
+                         17.6, 5.2, {"public_key": 1184, "ciphertext": 1088}),
     "ML-KEM-1024": PQAlgo("ML-KEM-1024", "kem", 5,
                           {"keygen": 3147.5, "encaps": 3512.5, "decaps": 4056.3, "handshake": 10716},
-                          26.2, 6.7, {"public_key": 1568, "ciphertext": 1568}),
+                          24.6, 6.7, {"public_key": 1568, "ciphertext": 1568}),
     "ML-DSA-44": PQAlgo("ML-DSA-44", "sig", 2,
                         {"keygen": 4975, "sign": 19862.5, "verify": 5500},
-                        56.8, 8.9, {"public_key": 1312, "signature": 2420}, 43.5),
+                        55.5, 8.9, {"public_key": 1312, "signature": 2420}, 38.8),
     "ML-DSA-65": PQAlgo("ML-DSA-65", "sig", 3,
                         {"keygen": 8550, "sign": 32075, "verify": 9025},
-                        86.7, 8.4, {"public_key": 1952, "signature": 3309}, 65.8),
+                        84.8, 8.4, {"public_key": 1952, "signature": 3309}, 61.4),
     "ML-DSA-87": PQAlgo("ML-DSA-87", "sig", 5,
                         {"keygen": 14287.5, "sign": 44400, "verify": 15025},
-                        131.5, 8.7, {"public_key": 2592, "signature": 4627}, 102.0),
+                        128.9, 8.7, {"public_key": 2592, "signature": 4627}, 97.6),
 }
 
 # --------------------------------------------------------------------------- #

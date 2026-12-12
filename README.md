@@ -24,7 +24,7 @@ pqcfit path/to/firmware --cbom cbom.json --md report.md
 - The EU Cyber Resilience Act requires vulnerability reporting since Sept 2026 and machine-readable SBOMs from Dec 2027.
 - Devices you ship today will still be running in 2035.
 
-Enterprise tools inventory cryptography in servers and, for big OEMs, in firmware binaries. None of them answers the question a small device team actually has: *can this chip even run the replacement, and what do I change?* ML-DSA-87 signing needs ~131 KB of RAM. On many microcontrollers that is the whole budget.
+Enterprise tools inventory cryptography in servers and, for big OEMs, in firmware binaries. None of them answers the question a small device team actually has: *can this chip even run the replacement, and what do I change?* ML-DSA-87 signing needs ~129 KiB of RAM. On many microcontrollers that is the whole budget.
 
 ## Example
 
@@ -37,9 +37,9 @@ VERDICT: FEASIBLE
 
 == Key exchange (TLS / ECDH / DH)  [replaces TLS, ECDH]
 Option       Op         Est. time  RAM      Code    Fit
-ML-KEM-1024  handshake  26.1 ms    26.2 KB  6.7 KB  FITS
-ML-KEM-768   handshake  17.3 ms    18.9 KB  5.2 KB  FITS <- recommended
-ML-KEM-512   handshake  10.9 ms    12.6 KB  5.1 KB  FITS
+ML-KEM-1024  handshake  26.1 ms    24.6 KB  6.7 KB  FITS
+ML-KEM-768   handshake  17.3 ms    17.6 KB  5.2 KB  FITS <- recommended
+ML-KEM-512   handshake  10.9 ms    11.7 KB  5.1 KB  FITS
   - Use hybrid X25519MLKEM768 in TLS 1.3 so classical security is kept during the transition.
   - The TLS key share grows from 32 to ~1216 bytes; raise the TLS I/O buffer sizes.
   - Espressif's esp-pqc component (ESP-IDF v6.0+) provides hybrid TLS 1.3 via an mbedTLS override.
@@ -53,10 +53,10 @@ Full write-up with method and commits: [docs/findings-2026-12.md](docs/findings-
 |---|---|---|---|
 | ESP-IDF `examples/protocols/https_request` | ESP32 | esp-tls client | FEASIBLE: ML-KEM-768 ~11.5 ms |
 | ESP-IDF `components/bootloader_support` | ESP32 | ROM ECDSA + secure boot signature check | FEASIBLE: ML-DSA-65 verify ~14.7 ms |
-| MCUboot `boot/bootutil` | nRF52840 | ECDSA/RSA/Ed25519 image verify, **ECDH for encrypted images** | FEASIBLE: ML-DSA-65 verify ~69 ms, 66 KB; CNSA's ML-DSA-87 verify is TIGHT (102 KB) |
-| MCUboot `boot/bootutil` | STM32F401 (96 KB) | same | ML-DSA-44 verify is TIGHT (43.5 KB); LMS verify FITS (5.7 KB) |
+| MCUboot `boot/bootutil` | nRF52840 | ECDSA/RSA/Ed25519 image verify, **ECDH for encrypted images** | FEASIBLE: ML-DSA-65 verify ~69 ms, 61 KiB; CNSA's ML-DSA-87 verify is TIGHT (98 KiB) |
+| MCUboot `boot/bootutil` | STM32F401 (96 KB) | same | ML-DSA-44 verify is TIGHT (38.8 KiB); LMS verify FITS (5.7 KB) |
 | MCUboot `boot/bootutil` | STM32F0 | same | No ML-DSA variant fits; LMS verify FITS |
-| [Meshtastic](https://github.com/meshtastic/firmware) `src` | nRF52840, `--link meshtastic` | X25519 direct-message keys, XEdDSA node signatures (Arduino Crypto), P-256/TLS on the Ethernet API | FEASIBLE in RAM (ML-DSA-65 verify ~69 ms, 66 KB), but an ML-DSA-65 signature takes 14 LoRa frames and an ML-KEM-768 ciphertext 5 |
+| [Meshtastic](https://github.com/meshtastic/firmware) `src` | nRF52840, `--link meshtastic` | X25519 direct-message keys, XEdDSA node signatures (Arduino Crypto), P-256/TLS on the Ethernet API | FEASIBLE in RAM (ML-DSA-65 verify ~69 ms, 61 KiB), but an ML-DSA-65 signature takes 14 LoRa frames and an ML-KEM-768 ciphertext 5 |
 
 ## Compiled firmware
 
