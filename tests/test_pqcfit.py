@@ -143,9 +143,38 @@ def test_arduino_crypto_library_detected():
     assert {"ECDH", "EdDSA", "AES"} <= families
 
 
-def test_noise_protocol_name_detected():
-    found = scan(Path(__file__).parent / "fixtures" / "arduino_crypto")
-    assert any(f.library == "Noise protocol" and f.family == "ECDH" for f in found.findings)
+def test_noise_dh_constant_detected_but_not_bare_name(tmp_path):
+    (tmp_path / "hs.c").write_text("static const NoiseProtocolId id = { .dh_id = NOISE_DH_CURVE25519 };\n")
+    (tmp_path / "mdns.c").write_text('const char *proto = "Noise_NNpsk0_25519_ChaChaPoly_SHA256";\n')
+    found = scan(tmp_path)
+    paths = {f.path for f in found.findings if f.library == "Noise protocol" and f.family == "ECDH"}
+    assert paths == {"hs.c"}
+
+
+def test_arduino_tls_client_detected(tmp_path):
+    (tmp_path / "mqtt.ino").write_text("BearSSL::WiFiClientSecure_light *tls = new BearSSL::WiFiClientSecure_light(1024, 1024);\n")
+    found = scan(tmp_path)
+    assert any(f.family == "TLS" and f.library == "Arduino TLS client" for f in found.findings)
+
+
+def test_algorithm_named_wrappers(tmp_path):
+    (tmp_path / "node.cpp").write_text(
+        "crypto->setDHPrivateKey(key);\nif (crypto->xeddsa_verify(pk, msg)) {}\nif (hasXeddsaSigned(n)) {}\n")
+    found = scan(tmp_path)
+    lines = {(f.family, f.line) for f in found.findings}
+    assert ("ECDH", 1) in lines and ("EdDSA", 2) in lines
+    assert not any(f.line == 3 for f in found.findings)  # reading a stored verdict is not a crypto use
+
+
+def test_python_build_script_rules(tmp_path):
+    (tmp_path / "gen.py").write_text(
+        '# CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME in a comment does not count\n'
+        'SCHEMES = {"ecdsa256": "CONFIG_SECURE_SIGNED_APPS_ECDSA_V2_SCHEME"}\n'
+        "from cryptography import x509\n")
+    found = scan(tmp_path)
+    fams = {(f.family, f.line) for f in found.findings}
+    assert ("ECDSA", 2) in fams and ("X.509", 3) in fams
+    assert not any(f.line == 1 for f in found.findings)
 
 
 def test_frames_needed_rounds_up():
