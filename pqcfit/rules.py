@@ -91,6 +91,9 @@ SOURCE_RULES: list[Rule] = [
     _r("RSA", "mbedTLS", r"\bmbedtls_pk_verify\w*\s*\(", "verify"),
     _r("TLS", "mbedTLS", r"\bmbedtls_ssl_(?:setup|handshake|conf_\w+|get_peer_cert)\s*\(", "tls"),
     _r("X.509", "mbedTLS", r"\bmbedtls_x509_crt_(?:parse\w*|verify\w*)\s*\(", "verify"),
+    _r("X.509", "mbedTLS", r"\bmbedtls_x509write_crt_\w+\s*\(|\bmbedtls_x509_crt\b", "verify"),
+    _r("RSA/ECDSA", "mbedTLS", r"\bmbedtls_pk_(?:parse_key|parse_public_key|setup|write_key_\w+|context)\b"),
+    _r("RSA/ECDSA", "mbedTLS config", r"\bMBEDTLS_(?:RSA|ECDSA|ECDH|ECP|PK|X509_CRT_PARSE|SSL_CLI|SSL_SRV)_C\b"),
     _r("AES", "mbedTLS", r"\bmbedtls_(?:aes|gcm|ccm)_\w+\s*\("),
     _r("ChaCha20", "mbedTLS", r"\bmbedtls_chacha\w*\s*\("),
     _r("SHA-1", "mbedTLS", r"\bmbedtls_sha1\w*\s*\("),
@@ -159,11 +162,37 @@ SOURCE_RULES: list[Rule] = [
     _r("ECDSA", "Arduino Crypto", r"\bP521::(?:sign|verify|dh1|dh2)\s*\("),
     _r("AES-128", "Arduino Crypto", r"<\s*AES128\s*>|\bAES128\s+\w+\s*;"),
     _r("AES", "Arduino Crypto", r"<\s*AES256\s*>|\bAES256\s+\w+\s*;"),
-    # Noise protocol handshakes (noise-c and others) name their DH function in the protocol string
-    _r("ECDH", "Noise protocol", r"[\"']Noise_\w*_(?:25519|448)_\w+[\"']", "kex"),
+    # Noise protocol handshakes: noise-c selects the DH function by constant. (A bare protocol-name
+    # string is often only advertised, e.g. in mDNS, so it is not treated as a use.)
+    _r("ECDH", "Noise protocol", r"\bNOISE_DH_CURVE(?:25519|448)\b", "kex"),
     _r("ECDSA", "BearSSL", r"\bbr_ecdsa_\w+\s*\("),
     _r("RSA", "BearSSL", r"\bbr_rsa_\w+\s*\("),
-    _r("TLS", "BearSSL", r"\bbr_ssl_client_init_full\s*\(", "tls"),
+    _r("ECC", "BearSSL", r"\bbr_ec_(?:prime_i\d+|p256_m\d+|c25519_\w+|all_m\d+|get_default)\b"),
+    _r("TLS", "BearSSL", r"\bbr_ssl_(?:client|server)_init\w*\s*\(", "tls"),
+    _r("X.509", "BearSSL", r"\bbr_x509_(?:trust_anchor|minimal_init\w*|decoder_\w+|knownkey_init\w*)\b", "verify"),
+    _r("RSA", "BearSSL", r"\bBR_KEYTYPE_RSA\b"),
+    _r("ECC", "BearSSL", r"\bBR_KEYTYPE_EC\b"),
+    # ---------------- Arduino networking TLS clients and servers ----------------
+    # These wrap BearSSL or mbedTLS; the TLS handshake (ECDHE/RSA, X.509) happens inside them.
+    _r("TLS", "Arduino TLS client",
+       r"\b(?:BearSSL::)?(?:WiFiClientSecure(?:_light|BearSSL)?|NetworkClientSecure|ESP_SSLClient|SSLClient|"
+       r"EthernetClientSecure|AsyncSSLClient)\b", "tls"),
+    _r("RSA", "esp32_https_server", r"\bcreateSelfSignedCert\s*\(|\bhttpsserver::SSLCert\b|\bSSLCert\s*\*", "tls"),
+    _r("TLS", "ESP-IDF esp-tls", r"\besp_crt_bundle_attach\b|\bcrt_bundle_attach\b", "tls"),
+    # ---------------- Nordic nRF5 SDK / CryptoCell (CC310) ----------------
+    _r("ECDH", "Nordic BLE LESC", r"\bsd_ble_gap_lesc_dhkey_reply\s*\(|\bBLE_GAP_LESC_P256_PK_LEN\b|\bble_gap_lesc_p256_pk_t\b", "kex"),
+    _r("ECC", "Nordic CryptoCell", r"\b(?:CRYS|SaSi)_ECPKI_\w+|\bnrf_crypto_ec(?:dh|dsa)_\w+\s*\("),
+    _r("RSA", "Nordic CryptoCell", r"\bCRYS_RSA_\w+\s*\("),
+    # ---------------- Project code named after the algorithm ----------------
+    # A function defined or called with the algorithm in its name (xeddsa_verify, setDHPrivateKey,
+    # encryptCurve25519) marks an algorithm-specific code path even when the library call is elsewhere.
+    _r("ECDH", "project code", r"\b\w*(?:[Xx]25519|[Cc]urve25519)\w*\s*\(", "kex"),
+    _r("ECDH", "project code", r"\b\w*[a-z_]DH(?:Public|Private|Shared)\w*\s*\(", "kex"),
+    # Signature wrappers count only when the name ends in the operation (xeddsa_verify, Ed25519Sign);
+    # helpers such as hasXeddsaSigned() only read a stored verdict.
+    _r("EdDSA", "project code", r"\b\w*(?:[Xx][Ee]d[Dd][Ss][Aa]|[Ee]d25519|ED25519)_?(?:[Ss]ign|[Vv]erify|[Kk]eypair|SIGN|VERIFY)\s*\("),
+    _r("ECDSA", "project code", r"\b\w*(?:[Ee]cdsa|ECDSA)_?(?:[Ss]ign|[Vv]erify|[Kk]eypair|SIGN|VERIFY|\w*_init)\s*\("),
+    _r("RSA", "project code", r"\b\w*(?:_rsa_|_rsa\b|Rsa[A-Z])\w*\s*\("),
     # ---------------- ESP-IDF platform APIs ----------------
     _r("TLS", "ESP-IDF esp-tls",
        r"\besp_tls_(?:conn_(?:http_)?new\w*|init|server_session_create)\s*\(|\besp_http_client_init\s*\(", "tls"),
@@ -193,6 +222,22 @@ CONFIG_RULES: list[Rule] = [
     _r("RSA", "MCUboot", r"^CONFIG_BOOT_SIGNATURE_TYPE_RSA=y", "boot"),
     _r("EdDSA", "MCUboot", r"^CONFIG_BOOT_SIGNATURE_TYPE_ED25519=y", "boot"),
 ]
+
+# Build scripts and code generators written in Python (ESPHome, PlatformIO extra scripts, Zephyr/
+# west helpers) select firmware crypto by Kconfig name or use pyca/cryptography for keys and certs.
+PYTHON_RULES: list[Rule] = [
+    _r("RSA", "ESP-IDF secure boot", r"\bCONFIG_SECURE_SIGNED_APPS_RSA_SCHEME\b", "boot"),
+    _r("ECDSA", "ESP-IDF secure boot", r"\bCONFIG_SECURE_SIGNED_APPS_ECDSA(?:_V2)?_SCHEME\b", "boot"),
+    _r("RSA/ECDSA", "mbedTLS config", r"\bCONFIG_MBEDTLS_(?:ECP|ECDSA|ECDH|RSA|PK|X509)\w*\b"),
+    _r("TLS", "mbedTLS config", r"\bCONFIG_MBEDTLS_(?:TLS_(?:CLIENT|SERVER|ENABLED)|SSL_\w+|CERTIFICATE_BUNDLE\w*)\b", "tls"),
+    _r("TLS", "ESP-IDF esp-tls", r"\bCONFIG_ESP_TLS_\w+\b", "tls"),
+    _r("X.509", "pyca/cryptography", r"\bfrom\s+cryptography\s+import\s+x509\b|\bx509\.load_\w+_certificate\s*\("),
+    _r("RSA", "pyca/cryptography", r"\basymmetric\s+import\s+[\w, ]*\brsa\b|\brsa\.generate_private_key\s*\("),
+    _r("ECDSA", "pyca/cryptography", r"\basymmetric\s+import\s+[\w, ]*\bec\b|\bec\.generate_private_key\s*\("),
+    _r("EdDSA", "pyca/cryptography", r"\bEd25519PrivateKey\b"),
+    _r("ECDH", "pyca/cryptography", r"\bX25519PrivateKey\b", "kex"),
+]
+PYTHON_SUFFIXES = {".py"}
 
 SOURCE_SUFFIXES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".ino"}
 CONFIG_NAMES = {"sdkconfig", "sdkconfig.defaults", "prj.conf", "defconfig", ".config"}

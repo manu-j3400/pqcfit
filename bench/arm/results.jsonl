@@ -1,0 +1,12 @@
+{"scheme":"ml-dsa-44","cpu":"cortex-m4","ok":1,"keygen_stack":38316,"sign_stack":51796,"verify_stack":36012,"sign_operands":5012,"verify_operands":3764}
+{"scheme":"ml-dsa-65","cpu":"cortex-m4","ok":1,"keygen_stack":60844,"sign_stack":79444,"verify_stack":57548,"sign_operands":7373,"verify_operands":5293}
+{"scheme":"ml-dsa-87","cpu":"cortex-m4","ok":1,"keygen_stack":97708,"sign_stack":122452,"verify_stack":92652,"sign_operands":9555,"verify_operands":7251}
+{"scheme":"ml-kem-512","cpu":"cortex-m4","ok":1,"keygen_stack":6224,"encaps_stack":8816,"decaps_stack":9592,"encaps_operands":1600,"decaps_operands":2432}
+{"scheme":"ml-kem-768","cpu":"cortex-m4","ok":1,"keygen_stack":10320,"encaps_stack":13416,"decaps_stack":14512,"encaps_operands":2304,"decaps_operands":3520}
+{"scheme":"ml-kem-1024","cpu":"cortex-m4","ok":1,"keygen_stack":15276,"encaps_stack":18836,"decaps_stack":20412,"encaps_operands":3168,"decaps_operands":4768}
+{"scheme":"ml-dsa-44","cpu":"cortex-m0plus","ok":1,"keygen_stack":38416,"sign_stack":51864,"verify_stack":36096,"sign_operands":5012,"verify_operands":3764}
+{"scheme":"ml-dsa-65","cpu":"cortex-m0plus","ok":1,"keygen_stack":60944,"sign_stack":79512,"verify_stack":57632,"sign_operands":7373,"verify_operands":5293}
+{"scheme":"ml-dsa-87","cpu":"cortex-m0plus","ok":1,"keygen_stack":97808,"sign_stack":122520,"verify_stack":92736,"sign_operands":9555,"verify_operands":7251}
+{"scheme":"ml-kem-512","cpu":"cortex-m0plus","ok":1,"keygen_stack":6248,"encaps_stack":8856,"decaps_stack":9632,"encaps_operands":1600,"decaps_operands":2432}
+{"scheme":"ml-kem-768","cpu":"cortex-m0plus","ok":1,"keygen_stack":10344,"encaps_stack":13456,"decaps_stack":14552,"encaps_operands":2304,"decaps_operands":3520}
+{"scheme":"ml-kem-1024","cpu":"cortex-m0plus","ok":1,"keygen_stack":15344,"encaps_stack":18920,"decaps_stack":20496,"encaps_operands":3168,"decaps_operands":4768}

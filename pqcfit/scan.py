@@ -12,6 +12,8 @@ from pqcfit.rules import (
     CONFIG_NAMES,
     CONFIG_RULES,
     FAMILIES,
+    PYTHON_RULES,
+    PYTHON_SUFFIXES,
     SKIP_DIRS,
     SOURCE_RULES,
     SOURCE_SUFFIXES,
@@ -56,6 +58,11 @@ class ScanResult:
 def _strip_comments(text: str) -> str:
     """Blank out comments but keep newlines so line numbers stay right."""
     return _COMMENT_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+
+
+def _strip_py_comments(text: str) -> str:
+    """Blank out Python # comments (line numbers kept). Strings are left alone: Kconfig names live there."""
+    return re.sub(r"(?m)^(\s*)#.*$", lambda m: m.group(1), text)
 
 
 def _scan_text(text: str, rules, rel: str, multiline: bool) -> list[Finding]:
@@ -109,7 +116,8 @@ def scan(root: str | os.PathLike, max_file_kb: int = 2048) -> ScanResult:
             path = Path(dirpath) / name
             is_src = path.suffix.lower() in SOURCE_SUFFIXES
             is_cfg = name in CONFIG_NAMES or name.endswith((".conf", ".defconfig"))
-            if not (is_src or is_cfg):
+            is_py = path.suffix.lower() in PYTHON_SUFFIXES
+            if not (is_src or is_cfg or is_py):
                 continue
             try:
                 if path.stat().st_size > max_file_kb * 1024:
@@ -121,6 +129,8 @@ def scan(root: str | os.PathLike, max_file_kb: int = 2048) -> ScanResult:
             result.files_scanned += 1
             if is_src:
                 hits = _scan_text(_strip_comments(text), SOURCE_RULES, rel, multiline=False)
+            elif is_py:
+                hits = _scan_text(_strip_py_comments(text), PYTHON_RULES, rel, multiline=False)
             else:
                 hits = _scan_text(text, CONFIG_RULES, rel, multiline=True)
             for h in hits:
