@@ -309,3 +309,11 @@ def test_binary_cli_report(tmp_path):
     main([str(img), "--chip", "nrf52840", "--json", str(out), "--sarif", str(tmp_path / "r.sarif"), "--fail-on", "never"])
     sites = json.loads(out.read_text())["needs"][0]["sites"]
     assert sites and sites[0].startswith("fw.bin (0x")
+
+
+def test_arduino_bearssl_client_and_secure_element(tmp_path):
+    (tmp_path / "cloud.ino").write_text(
+        "BearSSLClient ssl(client);\nECP256Certificate cert;\nWiFiSSLClient plain;\n")
+    found = scan(tmp_path)
+    got = {(f.family, f.line) for f in found.findings}
+    assert ("TLS", 1) in got and ("ECDSA", 2) in got and ("TLS", 3) in got

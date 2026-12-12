@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 (2026-12-12)
+
+- Recognizes `BearSSLClient`, `WiFiBearSSLClient`, `WiFiSSLClient`, `GSMSSLClient` and `NBSSLClient` (Arduino TLS clients), and the ArduinoECCX08 / SE05x certificate helpers (`ECP256Certificate`, `SElementCSR`) as ECDSA P-256 device keys. Both gaps were found in a held-out evaluation.
+
 ## 0.6.0 (2026-12-12)
 
 - Finds TLS through Arduino networking clients (`WiFiClientSecure`, BearSSL `WiFiClientSecure_light`, `ESP_SSLClient`, `NetworkClientSecure`), BearSSL trust anchors and X.509 decoding, esp32_https_server certificates, and Nordic CryptoCell / BLE LESC P-256.

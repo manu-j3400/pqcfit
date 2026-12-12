@@ -176,7 +176,10 @@ SOURCE_RULES: list[Rule] = [
     # These wrap BearSSL or mbedTLS; the TLS handshake (ECDHE/RSA, X.509) happens inside them.
     _r("TLS", "Arduino TLS client",
        r"\b(?:BearSSL::)?(?:WiFiClientSecure(?:_light|BearSSL)?|NetworkClientSecure|ESP_SSLClient|SSLClient|"
-       r"EthernetClientSecure|AsyncSSLClient)\b", "tls"),
+       r"EthernetClientSecure|AsyncSSLClient|BearSSLClient|WiFiBearSSLClient|WiFiSSLClient|GSMSSLClient|"
+       r"NBSSLClient)\b", "tls"),
+    # Arduino ECCX08 / SE05x secure-element certificate helpers: the device key is an ECDSA P-256 key.
+    _r("ECDSA", "Arduino secure element", r"\b(?:ECP256Certificate|ECCX08Cert|ECCX08SelfSignedCert|SElementCSR)\b"),
     _r("RSA", "esp32_https_server", r"\bcreateSelfSignedCert\s*\(|\bhttpsserver::SSLCert\b|\bSSLCert\s*\*", "tls"),
     _r("TLS", "ESP-IDF esp-tls", r"\besp_crt_bundle_attach\b|\bcrt_bundle_attach\b", "tls"),
     # ---------------- Nordic nRF5 SDK / CryptoCell (CC310) ----------------
